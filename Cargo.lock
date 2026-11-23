@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "webuild-cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "webuild-core",
  "webuild-gate",
@@ -12,11 +12,11 @@ dependencies = [
 
 [[package]]
 name = "webuild-core"
-version = "0.3.0"
+version = "0.3.1"
 
 [[package]]
 name = "webuild-gate"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "webuild-core",
 ]

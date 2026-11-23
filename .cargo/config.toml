@@ -1,0 +1,3 @@
+[target.'cfg(windows)']
+# Executável estático para Windows: não depende do runtime VC++ instalado.
+rustflags = ["-C", "target-feature=+crt-static"]

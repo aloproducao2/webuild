@@ -21,6 +21,7 @@ use webuild_core::{project, template, Error, Result};
 const HELP: &str = r#"webuild — estúdio de apps com TDD
 
 Uso:
+  webuild                       abre a interface (duplo clique amigável)
   webuild new <pasta> [--name "Nome"] [--summary "Resumo"] [--license MIT] [--no-git]
   webuild test  [--dir <pasta>]
   webuild gate  [--dir <pasta>] [--fast] [--json]
@@ -47,8 +48,10 @@ fn main() {
 fn run() -> Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
-        print!("{}", HELP);
-        return Ok(());
+        // Duplo clique no Windows: abre a interface em vez de só imprimir ajuda.
+        println!("webuild — abrindo a interface em http://127.0.0.1:4317 ...");
+        println!("Para ver os comandos de terminal: webuild help");
+        return cmd_ui(Vec::new());
     }
     let command = args.remove(0);
     match command.as_str() {
@@ -314,9 +317,10 @@ fn cmd_ui(args: Vec<String>) -> Result<()> {
             .map_err(|_| Error::new(format!("porta inválida: {}", text)))?,
         None => 4317,
     };
+    let no_open = parsed.flag("no-open") || std::env::var_os("WEBUILD_NO_OPEN").is_some();
     server::serve(server::ServerConfig {
         root,
         port,
-        open_browser: !parsed.flag("no-open"),
+        open_browser: !no_open,
     })
 }

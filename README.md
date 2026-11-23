@@ -14,6 +14,7 @@ melhora o app — só sobe o que passa no gate.
 
 | Recurso | Estado |
 |---|---|
+| Executável Windows x64 estático (`dist\webuild.exe`) | ✅ |
 | `webuild new` — cria projeto com spec, teste e docs | ✅ |
 | `webuild gate` — G1 testes, G2 spec × testes, G3 prova do vermelho | ✅ |
 | `webuild explain` — mapa do projeto | ✅ |
@@ -50,6 +51,15 @@ target/release/webuild ui --root .
 ```
 
 A interface abre em `http://127.0.0.1:4317` (use `--port` se ocupado).
+
+**No Windows, sem terminal:**
+- duplo clique em **`dist\webuild.exe`** → abre a interface no navegador (a janela do console fica
+  aberta enquanto o servidor roda; fechá-la encerra o webuild);
+- ou duplo clique em **`iniciar-webuild.bat`** → abre usando a pasta do repositório como raiz de projetos.
+
+O `.exe` é **estático** (não depende de runtime VC++) e **não é assinado**: o SmartScreen pode pedir
+"Mais informações → Executar assim mesmo". Para o link público de colaboração, o `cloudflared` precisa
+estar no PATH ou em `%USERPROFILE%\.webuild\bin\`.
 
 ## O gate em 30 segundos
 
