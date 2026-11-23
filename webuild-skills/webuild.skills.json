@@ -1,11 +1,11 @@
 {
   "name": "webuild-skills",
-  "version": "0.1.0",
-  "description": "Habilidades portáveis do método webuild: spec, teste, gate TDD, broadcast, skills, release e colaboração.",
+  "version": "0.2.0",
+  "description": "Habilidades portáveis do método webuild: spec, teste, gate TDD, motores de IA, broadcast, hub colaborativo, skills, release e colaboração.",
   "license": "MIT",
   "updated": "2026-11-23",
   "requires": {
-    "webuild_cli": ">=0.1.0",
+    "webuild_cli": ">=0.2.0",
     "git": ">=2.30"
   },
   "skills": [
@@ -26,6 +26,18 @@
       "version": "0.1.0",
       "file": "skills/webuild-broadcast/SKILL.md",
       "description": "Arquitetura de estúdio de live local-first: WebRTC P2P, compositor, mesa, RTMP, TURN e túnel."
+    },
+    {
+      "name": "webuild-engines",
+      "version": "0.2.0",
+      "file": "skills/webuild-engines/SKILL.md",
+      "description": "Motores de IA por API (DeepSeek, OpenRouter, Claude) e CLI: configuração, loop de ferramentas, custo e erros."
+    },
+    {
+      "name": "webuild-hub",
+      "version": "0.2.0",
+      "file": "skills/webuild-hub/SKILL.md",
+      "description": "Salas colaborativas ao vivo e link público temporário por túnel Cloudflare, com acesso externo restrito."
     },
     {
       "name": "webuild-skill-authoring",

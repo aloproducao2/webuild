@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>webuild — sala colaborativa</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="room-page">
+<div class="room-shell">
+  <header class="room-head">
+    <div class="brand">
+      <div class="logo">◈</div>
+      <div class="brand-text">
+        <span class="brand-name">webuild</span>
+        <span class="brand-tag">sala colaborativa</span>
+      </div>
+    </div>
+    <div id="roomTitle" class="room-title">carregando…</div>
+    <div class="top-actions">
+      <a class="btn ghost" href="/hub">Hub</a>
+    </div>
+  </header>
+
+  <main class="room-main">
+    <section class="room-chat">
+      <div id="roomBanner" class="room-banner">Conectando à sala…</div>
+      <div id="roomProject" class="room-project"></div>
+      <div id="roomMessages" class="room-messages"></div>
+      <div class="room-composer">
+        <input id="roomName" class="input room-name" placeholder="Seu nome" autocomplete="off">
+        <input id="roomText" class="input" placeholder="Escreva uma mensagem para a sala…" autocomplete="off">
+        <button id="roomSend" class="btn primary">Enviar</button>
+      </div>
+    </section>
+
+    <aside class="room-side">
+      <div class="side-title">Projeto</div>
+      <div id="roomInfo" class="info-grid">
+        <div class="empty-mini">carregando…</div>
+      </div>
+      <div class="side-title">Gate</div>
+      <div id="roomGate" class="gate-status">não rodado ainda</div>
+      <div class="side-title">Como funciona</div>
+      <p class="room-hint">
+        O anfitrião constrói o app no computador dele e roda o gate. Aqui você acompanha e opina:
+        descreva o que quer, reporte um problema ou combine o próximo passo. O que sobe é só o que
+        passa nos testes.
+      </p>
+    </aside>
+  </main>
+</div>
+<script src="/room.js"></script>
+</body>
+</html>

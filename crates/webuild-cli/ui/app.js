@@ -1,17 +1,22 @@
 'use strict';
 
-/* webuild — interface local. Conversa com o servidor Rust via /api. */
+/* webuild — interface local: projetos, gate, motores de IA e salas colaborativas. */
 
 const state = {
   root: '',
   projects: [],
   current: null,
-  agentCommand: localStorage.getItem('webuild.agentCommand') || '',
-  lastProject: localStorage.getItem('webuild.lastProject') || '',
+  engines: [],
+  activeEngine: '',
+  agents: [],
+  share: { active: false, room_id: null, room_url: null, tunnel_url: null, cloudflared: false },
+  roomLastId: 0,
+  roomTimer: null,
   busy: false,
 };
 
 const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
 function esc(text) {
   return String(text ?? '').replace(/[&<>"']/g, (c) => ({
@@ -19,30 +24,23 @@ function esc(text) {
   }[c]));
 }
 
-function short(text, max = 46) {
-  const s = String(text ?? '').replace(/\s+/g, ' ').trim();
-  return s.length > max ? s.slice(0, max - 1) + '…' : s;
+function short(text, max = 52) {
+  const value = String(text ?? '').replace(/\s+/g, ' ').trim();
+  return value.length > max ? value.slice(0, max - 1) + '…' : value;
 }
 
-/* ---------- API ---------- */
+/* ---------------- API ---------------- */
 
 async function api(path, options = {}) {
-  const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
+  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
   const text = await res.text();
   let data = {};
-  try {
-    data = text ? JSON.parse(text) : {};
-  } catch (e) {
-    data = { error: text };
-  }
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { error: text }; }
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
 }
 
-/* ---------- util ---------- */
+/* ---------------- util ---------------- */
 
 let toastTimer = null;
 function toast(message, isError = false) {
@@ -53,13 +51,8 @@ function toast(message, isError = false) {
   toastTimer = setTimeout(() => el.classList.add('hidden'), 4200);
 }
 
-function openModal(id) {
-  $('#' + id).classList.remove('hidden');
-}
-
-function closeModal(id) {
-  $('#' + id).classList.add('hidden');
-}
+function openModal(id) { $('#' + id).classList.remove('hidden'); }
+function closeModal(id) { $('#' + id).classList.add('hidden'); }
 
 function setBusy(busy) {
   state.busy = busy;
@@ -67,7 +60,149 @@ function setBusy(busy) {
   $('#btnSend').textContent = busy ? '...' : 'Enviar';
 }
 
-/* ---------- render: projetos ---------- */
+/* ---------------- motores ---------------- */
+
+function activeEngine() {
+  return state.engines.find((engine) => engine.id === state.activeEngine)
+    || state.engines.find((engine) => engine.active)
+    || state.engines[0]
+    || null;
+}
+
+function renderEngineSelect() {
+  const select = $('#engineSelect');
+  const current = activeEngine();
+  select.innerHTML = state.engines
+    .map((engine) => `<option value="${esc(engine.id)}"${engine.id === (current && current.id) ? ' selected' : ''}>${esc(engine.label)}</option>`)
+    .join('');
+  const hint = $('#agentHint');
+  if (current) {
+    const kind = current.kind === 'cli' ? 'CLI' : 'API';
+    const ready = current.ready ? 'pronto' : 'configurar';
+    hint.textContent = `${current.label} · ${kind} · ${ready}`;
+  } else {
+    hint.textContent = 'nenhum motor configurado';
+  }
+}
+
+async function loadSettings() {
+  try {
+    const data = await api('/api/settings');
+    state.engines = data.engines || [];
+    state.activeEngine = data.active || '';
+    renderEngineSelect();
+  } catch (error) {
+    toast('Não consegui carregar os motores: ' + error.message, true);
+  }
+}
+
+async function setActiveEngine(id) {
+  try {
+    await api('/api/settings', { method: 'POST', body: JSON.stringify({ active: id }) });
+    state.activeEngine = id;
+    renderEngineSelect();
+    toast('Motor ativo: ' + (activeEngine() || {}).label);
+  } catch (error) {
+    toast('Não consegui trocar o motor: ' + error.message, true);
+  }
+}
+
+function engineCardsHTML() {
+  return state.engines.map((engine) => {
+    const cli = engine.kind === 'cli';
+    const keyPlaceholder = engine.has_key
+      ? `chave configurada (${engine.key_hint || '••••'})`
+      : 'cole a chave aqui';
+    return `<div class="engine-card" data-engine="${esc(engine.id)}">
+      <div class="engine-card-head">
+        <span class="engine-title">${esc(engine.label)}</span>
+        <span class="badge">${cli ? 'CLI' : 'API'}</span>
+        <span class="engine-ready ${engine.ready ? 'ok' : 'off'}">${engine.ready ? 'pronto' : 'configurar'}</span>
+      </div>
+      <div class="engine-grid">
+        <label class="field">Modelo
+          <input class="input mono" data-field="model" value="${esc(engine.model)}" placeholder="modelo" autocomplete="off">
+        </label>
+        <label class="field">Base URL
+          <input class="input mono" data-field="base_url" value="${esc(engine.base_url)}" placeholder="https://..." autocomplete="off">
+        </label>
+      </div>
+      ${cli
+        ? `<label class="field">Comando do agente
+             <input class="input mono" data-field="command" value="${esc(engine.command)}" placeholder='claude -p "{prompt}"' autocomplete="off">
+           </label>`
+        : `<label class="field">Chave da API
+             <input class="input mono" data-field="api_key" type="password" value="" placeholder="${esc(keyPlaceholder)}" autocomplete="off">
+           </label>
+           ${engine.has_key ? `<label class="check"><input type="checkbox" data-field="clear_key"> limpar chave salva</label>` : ''}`}
+      <div class="engine-card-actions">
+        <button class="btn ghost small" data-use="${esc(engine.id)}">Usar este motor</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderEngineCards() {
+  $('#engineList').innerHTML = engineCardsHTML() || '<div class="empty-mini">nenhum motor</div>';
+}
+
+function readEngineCards() {
+  const engines = [];
+  $$('.engine-card').forEach((card) => {
+    const id = card.getAttribute('data-engine');
+    const get = (field) => {
+      const input = card.querySelector(`[data-field="${field}"]`);
+      return input ? input.value.trim() : '';
+    };
+    const clear = card.querySelector('[data-field="clear_key"]');
+    engines.push({
+      id,
+      model: get('model'),
+      base_url: get('base_url'),
+      command: get('command'),
+      api_key: get('api_key'),
+      clear_key: !!(clear && clear.checked),
+    });
+  });
+  return engines;
+}
+
+async function saveSettings() {
+  try {
+    const engines = readEngineCards();
+    await api('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify({ engines, active: state.activeEngine }),
+    });
+    await loadSettings();
+    closeModal('modalSettings');
+    toast('Motores salvos.');
+  } catch (error) {
+    toast('Não consegui salvar: ' + error.message, true);
+  }
+}
+
+async function detectAgents() {
+  try {
+    const data = await api('/api/agents');
+    state.agents = data.agents || [];
+    const result = $('#detectResult');
+    if (state.agents.length) {
+      result.textContent = 'encontrado(s): ' + state.agents.map((agent) => agent.name).join(', ');
+      const cli = state.engines.find((engine) => engine.kind === 'cli');
+      const input = document.querySelector('.engine-card [data-field="command"]');
+      if (cli && input && !input.value.trim() && data.suggested) {
+        input.value = data.suggested;
+      }
+    } else {
+      result.textContent = 'nenhum CLI encontrado — use um motor por API';
+    }
+  } catch (error) {
+    toast('Falha ao detectar agentes: ' + error.message, true);
+  }
+}
+
+/* ---------------- projetos ---------------- */
 
 function renderProjectList() {
   const list = $('#projectList');
@@ -75,19 +210,15 @@ function renderProjectList() {
     list.innerHTML = '<div class="empty-mini">nenhum projeto ainda. Crie o primeiro.</div>';
     return;
   }
-  list.innerHTML = state.projects
-    .map((p) => {
-      const active = state.current && state.current.path === p.path ? ' active' : '';
-      const kit = p.kit ? `<span class="pi-kit">${esc(p.kit)}</span>` : '';
-      return `<button class="project-item${active}" data-path="${esc(p.path)}" title="${esc(p.summary)}">
-        <div class="pi-name">${esc(p.name)}${kit}</div>
-        <div class="pi-sub">${esc(short(p.summary, 52))}</div>
-      </button>`;
-    })
-    .join('');
+  list.innerHTML = state.projects.map((project) => {
+    const active = state.current && state.current.path === project.path ? ' active' : '';
+    const kit = project.kit ? `<span class="pi-kit">${esc(project.kit)}</span>` : '';
+    return `<button class="project-item${active}" data-path="${esc(project.path)}" title="${esc(project.summary)}">
+      <div class="pi-name">${esc(project.name)}${kit}</div>
+      <div class="pi-sub">${esc(short(project.summary))}</div>
+    </button>`;
+  }).join('');
 }
-
-/* ---------- render: arquivos e specs ---------- */
 
 function renderFiles() {
   const box = $('#fileTree');
@@ -107,7 +238,7 @@ function renderFiles() {
     html.push(`<div class="ft-group">${esc(top)}</div>`);
     for (const file of list.slice(0, 40)) {
       const name = file.includes('/') ? file.slice(file.lastIndexOf('/') + 1) : file;
-      const icon = /\.md$/.test(file) ? '▤' : /\.rs$|\.ts$|\.js$|\.py$/.test(file) ? '{}' : '·';
+      const icon = /\.md$/.test(file) ? '▤' : /\.(rs|ts|js|py|toml)$/.test(file) ? '{}' : '·';
       html.push(`<button class="ft-item" data-file="${esc(file)}" title="${esc(file)}">
         <span class="ficon">${icon}</span><span class="fname">${esc(name)}</span>
       </button>`);
@@ -120,44 +251,38 @@ function renderFiles() {
 function renderSpecs() {
   const box = $('#specList');
   const ids = (state.current && state.current.spec_ids) || [];
-  if (!ids.length) {
-    box.innerHTML = '<div class="empty-mini">nenhum ID de spec</div>';
-    return;
-  }
-  box.innerHTML = ids.map((id) => `<span class="spec-chip">${esc(id)}</span>`).join('');
+  box.innerHTML = ids.length
+    ? ids.map((id) => `<span class="spec-chip">${esc(id)}</span>`).join('')
+    : '<div class="empty-mini">nenhum ID de spec</div>';
 }
-
-/* ---------- render: info do projeto ---------- */
 
 function renderInfo() {
   const box = $('#projectInfo');
-  const p = state.current;
-  if (!p) {
+  const project = state.current;
+  if (!project) {
     box.innerHTML = '<div class="empty-mini">selecione um projeto</div>';
     return;
   }
-  const docs = p.docs || {};
+  const docs = project.docs || {};
   const docIcon = (ok) => (ok ? '✓' : '✗');
-  const gate = p.gate || {};
+  const gate = project.gate || {};
   box.innerHTML = `
-    <div class="info-row"><span class="k">Nome</span><span class="v">${esc(p.name)}</span></div>
-    <div class="info-row"><span class="k">Resumo</span><span class="v">${esc(p.summary)}</span></div>
-    <div class="info-row"><span class="k">Licença</span><span class="v">${esc(p.license)} · ${esc(p.visibility)}</span></div>
-    <div class="info-row"><span class="k">Kit</span><span class="v">${p.kit ? esc(p.kit) : '—'}</span></div>
-    <div class="info-row"><span class="k">Plataformas</span><span class="v mono">${esc((p.matrix || []).join(', ') || '—')}</span></div>
+    <div class="info-row"><span class="k">Nome</span><span class="v">${esc(project.name)}</span></div>
+    <div class="info-row"><span class="k">Resumo</span><span class="v">${esc(project.summary)}</span></div>
+    <div class="info-row"><span class="k">Licença</span><span class="v">${esc(project.license)} · ${esc(project.visibility)}</span></div>
+    <div class="info-row"><span class="k">Kit</span><span class="v">${project.kit ? esc(project.kit) : '—'}</span></div>
+    <div class="info-row"><span class="k">Plataformas</span><span class="v mono">${esc((project.matrix || []).join(', ') || '—')}</span></div>
     <div class="info-row"><span class="k">Gate</span><span class="v mono">${esc(gate.test || '')}</span></div>
-    <div class="info-row"><span class="k">Red-proof</span><span class="v">${gate.red_proof ? 'ativo' : 'desativado'}</span></div>
     <div class="info-row"><span class="k">Mapa</span><span class="v mono">${docIcon(docs.como_funciona)} COMO-FUNCIONA · ${docIcon(docs.invariantes)} INVARIANTES · ${docIcon(docs.armadilhas)} ARMADILHAS</span></div>
-    <div class="info-row"><span class="k">Pasta</span><span class="v mono">${esc(p.path)}</span></div>
+    <div class="info-row"><span class="k">Pasta</span><span class="v mono">${esc(project.path)}</span></div>
     <div class="info-stats">
-      <div class="stat"><b>${(p.spec_ids || []).length}</b><span>specs</span></div>
-      <div class="stat"><b>${(p.tests || []).length}</b><span>testes</span></div>
-      <div class="stat"><b>${(p.files || []).length}</b><span>arquivos</span></div>
-    </div>
-  `;
+      <div class="stat"><b>${(project.spec_ids || []).length}</b><span>specs</span></div>
+      <div class="stat"><b>${(project.tests || []).length}</b><span>testes</span></div>
+      <div class="stat"><b>${(project.files || []).length}</b><span>arquivos</span></div>
+    </div>`;
 }
 
-/* ---------- chat ---------- */
+/* ---------------- chat ---------------- */
 
 function welcomeHTML() {
   if (!state.current) {
@@ -175,7 +300,7 @@ function welcomeHTML() {
   return `<div class="welcome">
     <div class="welcome-badge">◈</div>
     <h2>O que vamos construir em ${esc(state.current.name)}?</h2>
-    <p>Descreva uma mudança, um bug ou uma ideia. O agente propõe teste e código; o gate confere.</p>
+    <p>Descreva uma mudança, um bug ou uma ideia. O motor propõe teste e código; o gate confere.</p>
     <div class="suggestions">
       <button class="suggestion" data-suggest="Adicione uma nova funcionalidade com teste e spec">Nova funcionalidade</button>
       <button class="suggestion" data-suggest="Encontre o próximo passo do projeto e implemente com teste">Próximo passo</button>
@@ -187,9 +312,9 @@ function welcomeHTML() {
 function resetChat() {
   const box = $('#messages');
   box.innerHTML = welcomeHTML();
-  box.querySelectorAll('[data-suggest]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const text = btn.getAttribute('data-suggest');
+  $$('[data-suggest]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const text = button.getAttribute('data-suggest');
       if (!state.current) {
         $('#newSummary').value = text;
         $('#newName').value = 'meu-app';
@@ -200,7 +325,6 @@ function resetChat() {
       $('#input').focus();
     });
   });
-  box.scrollTop = 0;
 }
 
 function appendMessage(role, text = '') {
@@ -218,9 +342,7 @@ function appendMessage(role, text = '') {
   return body;
 }
 
-function appendSystem(text) {
-  return appendMessage('system', text);
-}
+function appendSystem(text) { return appendMessage('system', text); }
 
 function appendAgentLine(body, text, kind = '') {
   const line = document.createElement('div');
@@ -231,17 +353,21 @@ function appendAgentLine(body, text, kind = '') {
   box.scrollTop = box.scrollHeight;
 }
 
-function renderAgentHint() {
-  const hint = $('#agentHint');
-  if (!hint) return;
-  if (state.agentCommand) {
-    hint.textContent = `agente: ${short(state.agentCommand, 54)}`;
-  } else {
-    hint.textContent = 'modo manual — copie o prompt para a sua IA';
+function renderChatMeta() {
+  const project = state.current;
+  if (!project) { $('#chatMeta').innerHTML = ''; return; }
+  const badges = [
+    project.kit ? `<span class="badge">kit ${esc(project.kit)}</span>` : '',
+    `<span class="badge">${(project.spec_ids || []).length} specs</span>`,
+    `<span class="badge">${(project.tests || []).length} testes</span>`,
+  ];
+  if (state.share.active && state.share.room_url) {
+    badges.push('<span class="badge share" id="badgeShare">sala pública ativa</span>');
   }
+  $('#chatMeta').innerHTML = badges.join('');
 }
 
-/* ---------- ações ---------- */
+/* ---------------- carregar projeto ---------------- */
 
 async function loadProjects() {
   const data = await api('/api/projects');
@@ -250,13 +376,11 @@ async function loadProjects() {
   $('#rootPath').value = data.root || state.root;
 
   const select = $('#projectSelect');
-  const options = state.projects
-    .map((p) => `<option value="${esc(p.path)}">${esc(p.name)}</option>`)
+  select.innerHTML = '<option value="">— sem projeto —</option>' + state.projects
+    .map((project) => `<option value="${esc(project.path)}">${esc(project.name)}</option>`)
     .join('');
-  select.innerHTML = '<option value="">— sem projeto —</option>' + options;
 
-  const target = state.lastProject || (state.current && state.current.path) || '';
-  const found = state.projects.find((p) => p.path === target) || state.projects[0];
+  const found = state.projects[0];
   renderProjectList();
   if (found) {
     select.value = found.path;
@@ -265,34 +389,19 @@ async function loadProjects() {
     state.current = null;
     select.value = '';
     $('#btnGate').disabled = true;
-    renderFiles();
-    renderSpecs();
-    renderInfo();
-    resetChat();
+    renderFiles(); renderSpecs(); renderInfo(); resetChat(); renderChatMeta();
   }
 }
 
 async function selectProject(path) {
   const project = await api('/api/project?path=' + encodeURIComponent(path));
   state.current = project;
-  state.lastProject = project.path;
-  localStorage.setItem('webuild.lastProject', project.path);
-
   $('#projectSelect').value = project.path;
   $('#btnGate').disabled = false;
   $('#chatTitle').textContent = project.name;
   $('#chatSub').textContent = project.summary;
-  $('#chatMeta').innerHTML = [
-    project.kit ? `<span class="badge">kit ${esc(project.kit)}</span>` : '',
-    `<span class="badge">${(project.spec_ids || []).length} specs</span>`,
-    `<span class="badge">${(project.tests || []).length} testes</span>`,
-  ].join('');
-
   renderProjectList();
-  renderFiles();
-  renderSpecs();
-  renderInfo();
-  resetChat();
+  renderFiles(); renderSpecs(); renderInfo(); renderChatMeta(); resetChat();
 }
 
 async function refreshCurrent() {
@@ -300,21 +409,11 @@ async function refreshCurrent() {
   try {
     const project = await api('/api/project?path=' + encodeURIComponent(state.current.path));
     state.current = project;
-    renderProjectList();
-    renderFiles();
-    renderSpecs();
-    renderInfo();
-    $('#chatMeta').innerHTML = [
-      project.kit ? `<span class="badge">kit ${esc(project.kit)}</span>` : '',
-      `<span class="badge">${(project.spec_ids || []).length} specs</span>`,
-      `<span class="badge">${(project.tests || []).length} testes</span>`,
-    ].join('');
-  } catch (e) {
-    /* silencioso */
-  }
+    renderProjectList(); renderFiles(); renderSpecs(); renderInfo(); renderChatMeta();
+  } catch { /* silencioso */ }
 }
 
-/* ---------- gate ---------- */
+/* ---------------- gate ---------------- */
 
 function renderGate(report) {
   const passed = !!report.passed;
@@ -322,24 +421,20 @@ function renderGate(report) {
     <b>${passed ? 'PRONTO — passou no gate' : 'AINDA NÃO — corrija o que falhou'}</b>
     ${esc(report.project_name)} · ${report.duration_ms} ms · ${(report.stages || []).filter((s) => s.status === 'pass').length}/${(report.stages || []).length} portas ok
   </div>`;
-
-  const stages = report.stages || [];
-  $('#gateStages').innerHTML = stages
-    .map((stage) => {
-      const output = stage.output
-        ? `<details><summary>ver saída</summary><pre>${esc(stage.output)}</pre></details>`
-        : '';
-      return `<div class="stage ${esc(stage.status)}">
-        <div class="stage-head">
-          <span>${stage.status === 'pass' ? '✓' : stage.status === 'fail' ? '✗' : stage.status === 'warn' ? '⚠' : '–'}</span>
-          <span class="stage-title">${esc(stage.id)} · ${esc(stage.title)}</span>
-          <span class="stage-label">${esc(stage.label || stage.status)}</span>
-        </div>
-        <div class="stage-detail">${esc(stage.detail || '')}</div>
-        ${output}
-      </div>`;
-    })
-    .join('');
+  $('#gateStages').innerHTML = (report.stages || []).map((stage) => {
+    const output = stage.output
+      ? `<details><summary>ver saída</summary><pre>${esc(stage.output)}</pre></details>`
+      : '';
+    return `<div class="stage ${esc(stage.status)}">
+      <div class="stage-head">
+        <span>${stage.status === 'pass' ? '✓' : stage.status === 'fail' ? '✗' : stage.status === 'warn' ? '⚠' : '–'}</span>
+        <span class="stage-title">${esc(stage.id)} · ${esc(stage.title)}</span>
+        <span class="stage-label">${esc(stage.label || stage.status)}</span>
+      </div>
+      <div class="stage-detail">${esc(stage.detail || '')}</div>
+      ${output}
+    </div>`;
+  }).join('');
 }
 
 async function runGate(fast = false) {
@@ -353,16 +448,21 @@ async function runGate(fast = false) {
     });
     renderGate(report);
     await refreshCurrent();
+    if (state.share.active && state.share.room_id) {
+      try {
+        await api('/api/room/' + state.share.room_id + '/gate', { method: 'POST', body: '{}' });
+      } catch { /* canal opcional */ }
+    }
     toast(report.passed ? 'Gate passou: pronto para propor.' : 'Gate ainda não passou — veja os detalhes.', !report.passed);
-  } catch (e) {
-    $('#gateStatus').innerHTML = `<div class="gate-banner fail"><b>Erro no gate</b>${esc(e.message)}</div>`;
-    toast('Erro no gate: ' + e.message, true);
+  } catch (error) {
+    $('#gateStatus').innerHTML = `<div class="gate-banner fail"><b>Erro no gate</b>${esc(error.message)}</div>`;
+    toast('Erro no gate: ' + error.message, true);
   } finally {
     $('#btnGate').disabled = false;
   }
 }
 
-/* ---------- agente / manual ---------- */
+/* ---------------- streaming ---------------- */
 
 async function consumeSSE(response, onEvent) {
   const reader = response.body.getReader();
@@ -377,15 +477,10 @@ async function consumeSSE(response, onEvent) {
       const chunk = buffer.slice(0, index);
       buffer = buffer.slice(index + 2);
       for (const line of chunk.split('\n')) {
-        if (line.startsWith('data: ')) {
-          const raw = line.slice(6);
-          if (raw === '{"type":"end"}') continue;
-          try {
-            onEvent(JSON.parse(raw));
-          } catch (e) {
-            /* ignora evento inválido */
-          }
-        }
+        if (!line.startsWith('data: ')) continue;
+        const raw = line.slice(6);
+        if (raw === '{"type":"end"}') continue;
+        try { onEvent(JSON.parse(raw)); } catch { /* ignora */ }
       }
     }
   }
@@ -393,21 +488,26 @@ async function consumeSSE(response, onEvent) {
 
 async function sendMessage() {
   if (state.busy) return;
-  if (!state.current) {
-    openModal('modalNew');
-    return;
-  }
+  if (!state.current) { openModal('modalNew'); return; }
   const input = $('#input');
   const text = input.value.trim();
   if (!text) return;
   input.value = '';
   appendMessage('user', text);
 
-  if (state.agentCommand) {
-    await runAgent(text);
-  } else {
-    await manualPrompt(text);
+  const engine = activeEngine();
+  if (!engine) { await manualPrompt(text); return; }
+  if (engine.kind === 'cli') {
+    if (!engine.command) { await manualPrompt(text); return; }
+    await runCliAgent(text, engine);
+    return;
   }
+  if (!engine.ready) {
+    appendSystem(`O motor ${engine.label} ainda não está pronto. Abra Configurações e informe a chave da API.`);
+    openModal('modalSettings');
+    return;
+  }
+  await runApiEngine(text, engine);
 }
 
 async function manualPrompt(text) {
@@ -418,17 +518,57 @@ async function manualPrompt(text) {
     });
     $('#promptText').value = data.prompt || '';
     openModal('modalPrompt');
-    appendSystem(
-      'Modo manual: copie o prompt, cole na sua IA (com a pasta do projeto aberta), deixe ela editar os arquivos e depois clique em "Rodar gate".'
-    );
-  } catch (e) {
-    toast('Falha ao montar o prompt: ' + e.message, true);
+    appendSystem('Modo manual: copie o prompt, cole na sua IA (com a pasta do projeto aberta), deixe ela editar os arquivos e depois clique em "Rodar gate".');
+  } catch (error) {
+    toast('Falha ao montar o prompt: ' + error.message, true);
   }
 }
 
-async function runAgent(text) {
+async function runApiEngine(text, engine) {
   const body = appendMessage('agent');
-  body.innerHTML = '<span class="thinking">agente trabalhando…</span>';
+  body.innerHTML = '<span class="thinking">motor trabalhando…</span>';
+  setBusy(true);
+  let finished = false;
+  try {
+    const response = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        path: state.current.path,
+        message: text,
+        engine_id: engine.id,
+        room_id: state.share.active ? state.share.room_id : null,
+      }),
+    });
+    if (!response.ok) throw new Error(await response.text());
+    body.innerHTML = '';
+    await consumeSSE(response, (event) => {
+      if (event.type === 'status') appendAgentLine(body, '· ' + event.text, 'dim');
+      else if (event.type === 'assistant') appendAgentLine(body, event.text);
+      else if (event.type === 'tool') appendAgentLine(body, `🔧 ${event.name}: ${event.detail}`, event.ok ? 'ok' : 'err');
+      else if (event.type === 'gate') appendAgentLine(body, event.passed ? '✓ gate passou' : '✗ gate não passou', event.passed ? 'ok' : 'err');
+      else if (event.type === 'error') appendAgentLine(body, 'erro: ' + event.message, 'err');
+      else if (event.type === 'done') {
+        finished = true;
+        appendAgentLine(body, '(motor concluiu)', 'dim');
+      }
+    });
+    if (finished) {
+      appendSystem('Motor concluiu. Rodando o gate automaticamente…');
+      await runGate();
+    } else {
+      appendSystem('O motor não concluiu. Veja a saída acima.');
+    }
+  } catch (error) {
+    appendSystem('Falha no motor: ' + error.message);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function runCliAgent(text, engine) {
+  const body = appendMessage('agent');
+  body.innerHTML = '<span class="thinking">agente CLI trabalhando…</span>';
   setBusy(true);
   let exitCode = null;
   try {
@@ -438,20 +578,16 @@ async function runAgent(text) {
       body: JSON.stringify({
         path: state.current.path,
         message: text,
-        command: state.agentCommand,
+        command: engine.command,
+        room_id: state.share.active ? state.share.room_id : null,
       }),
     });
-    if (!response.ok) {
-      const data = await response.text();
-      throw new Error(data);
-    }
+    if (!response.ok) throw new Error(await response.text());
     body.innerHTML = '';
     await consumeSSE(response, (event) => {
-      if (event.type === 'line') {
-        appendAgentLine(body, event.text, event.stream === 'stderr' ? 'err' : '');
-      } else if (event.type === 'error') {
-        appendAgentLine(body, 'erro: ' + event.message, 'err');
-      } else if (event.type === 'exit') {
+      if (event.type === 'line') appendAgentLine(body, event.text, event.stream === 'stderr' ? 'err' : '');
+      else if (event.type === 'error') appendAgentLine(body, 'erro: ' + event.message, 'err');
+      else if (event.type === 'exit') {
         exitCode = event.code;
         appendAgentLine(body, `(agente terminou${event.code === null ? '' : ' com código ' + event.code})`, 'dim');
       }
@@ -460,65 +596,160 @@ async function runAgent(text) {
       appendSystem('Agente terminou. Rodando o gate automaticamente…');
       await runGate();
     } else {
-      appendSystem('O agente terminou sem sucesso. Veja a saída acima ou tente de novo.');
+      appendSystem('O agente terminou sem sucesso. Veja a saída acima.');
     }
-  } catch (e) {
-    appendSystem('Falha ao rodar o agente: ' + e.message);
+  } catch (error) {
+    appendSystem('Falha ao rodar o agente: ' + error.message);
   } finally {
     setBusy(false);
   }
 }
 
-/* ---------- arquivo ---------- */
+/* ---------------- arquivo ---------------- */
 
 async function openFile(file) {
   if (!state.current) return;
   try {
-    const data = await api(
-      '/api/file?path=' + encodeURIComponent(state.current.path) + '&file=' + encodeURIComponent(file)
-    );
+    const data = await api('/api/file?path=' + encodeURIComponent(state.current.path) + '&file=' + encodeURIComponent(file));
     $('#fileTitle').textContent = file;
     $('#fileContent').textContent = data.content || '';
     openModal('modalFile');
-  } catch (e) {
-    toast('Não consegui abrir o arquivo: ' + e.message, true);
+  } catch (error) {
+    toast('Não consegui abrir o arquivo: ' + error.message, true);
   }
 }
 
-/* ---------- agentes ---------- */
+/* ---------------- compartilhar / sala ---------------- */
 
-async function refreshAgents() {
-  try {
-    const data = await api('/api/agents');
-    state.detected = data.agents || [];
-    if (!state.agentCommand && data.suggested) {
-      state.agentCommand = data.suggested;
-    }
-  } catch (e) {
-    state.detected = [];
+function renderShare() {
+  const box = $('#shareBody');
+  const share = state.share;
+  if (share.active && share.room_url) {
+    box.innerHTML = `
+      <div class="share-live">
+        <span class="dot ok"></span>
+        <b>Link público ativo</b> <span class="hint">temporário, pelo túnel Cloudflare</span>
+      </div>
+      <div class="share-link">
+        <input class="input mono" id="shareUrl" readonly value="${esc(share.room_url)}">
+        <button class="btn ghost" id="btnCopyShare">Copiar</button>
+      </div>
+      <p class="hint">Quem abrir o link vê a sala: projeto, mensagens e status do gate. Configurações, chaves e arquivos ficam bloqueados.</p>
+      <div class="row">
+        <a class="btn ghost" href="${esc(share.room_url)}" target="_blank" rel="noopener">Abrir sala</a>
+        <span class="hint">${share.room_id ? 'sala ' + esc(share.room_id) : ''}</span>
+      </div>`;
+    $('#btnShareStart').classList.add('hidden');
+    $('#btnShareStop').classList.remove('hidden');
+    const copy = $('#btnCopyShare');
+    if (copy) copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(share.room_url); toast('Link copiado.'); }
+      catch { const input = $('#shareUrl'); input.select(); document.execCommand('copy'); toast('Link copiado.'); }
+    });
+  } else {
+    const noTunnel = !share.cloudflared;
+    box.innerHTML = `
+      <div class="share-off">
+        <p>Nenhum link ativo. Crie uma sala pública temporária para outra pessoa acompanhar a construção e colaborar.</p>
+        ${noTunnel
+          ? '<p class="hint">⚠ cloudflared não encontrado. Baixe em developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads e coloque em ~/.webuild/bin/.</p>'
+          : '<p class="hint">O túnel Cloudflare é criado sob demanda e encerrado quando você clicar em "Encerrar link".</p>'}
+      </div>`;
+    $('#btnShareStart').classList.remove('hidden');
+    $('#btnShareStop').classList.add('hidden');
+    $('#btnShareStart').disabled = noTunnel || !state.current;
   }
-  renderAgentHint();
 }
 
-async function detectAgents() {
+async function refreshShare() {
   try {
-    const data = await api('/api/agents');
-    state.detected = data.agents || [];
-    const result = $('#detectResult');
-    if (state.detected.length) {
-      result.textContent = 'encontrado(s): ' + state.detected.map((a) => a.name).join(', ');
-      if (!$('#agentCommand').value.trim() && data.suggested) {
-        $('#agentCommand').value = data.suggested;
+    const data = await api('/api/share');
+    state.share = {
+      active: !!data.active,
+      room_id: data.room_id || null,
+      room_url: data.room_url || null,
+      tunnel_url: data.tunnel_url || null,
+      cloudflared: !!data.cloudflared,
+    };
+    renderShare();
+    renderChatMeta();
+    if (state.share.active) startRoomPolling();
+  } catch { /* silencioso */ }
+}
+
+async function startShare() {
+  if (!state.current) { toast('Escolha um projeto primeiro.', true); return; }
+  const button = $('#btnShareStart');
+  button.disabled = true;
+  button.textContent = 'Criando túnel…';
+  try {
+    const data = await api('/api/share/start', {
+      method: 'POST',
+      body: JSON.stringify({ path: state.current.path }),
+    });
+    state.share = {
+      active: true,
+      room_id: data.room_id,
+      room_url: data.room_url,
+      tunnel_url: data.tunnel_url,
+      cloudflared: true,
+    };
+    renderShare();
+    renderChatMeta();
+    startRoomPolling();
+    appendSystem(`Sala pública ativa: ${data.room_url}\nQuem abrir o link pode conversar e acompanhar o gate.`);
+    toast('Link público criado.');
+  } catch (error) {
+    toast('Não consegui criar o link: ' + error.message, true);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Criar link público';
+  }
+}
+
+async function stopShare() {
+  try {
+    await api('/api/share/stop', { method: 'POST', body: '{}' });
+    state.share = { active: false, room_id: null, room_url: null, tunnel_url: null, cloudflared: state.share.cloudflared };
+    stopRoomPolling();
+    renderShare();
+    renderChatMeta();
+    appendSystem('Link público encerrado.');
+    toast('Link encerrado.');
+  } catch (error) {
+    toast('Não consegui encerrar: ' + error.message, true);
+  }
+}
+
+function startRoomPolling() {
+  if (state.roomTimer) clearInterval(state.roomTimer);
+  state.roomTimer = setInterval(pollRoom, 2500);
+  pollRoom();
+}
+
+function stopRoomPolling() {
+  if (state.roomTimer) clearInterval(state.roomTimer);
+  state.roomTimer = null;
+  state.roomLastId = 0;
+}
+
+async function pollRoom() {
+  if (!state.share.active || !state.share.room_id) return;
+  try {
+    const data = await api('/api/room/' + state.share.room_id);
+    for (const message of data.messages || []) {
+      const id = Number(message.id || 0);
+      if (id > state.roomLastId) {
+        state.roomLastId = id;
+        if (message.kind === 'guest') {
+          appendSystem(`${message.author} (sala): ${message.text}`);
+        }
       }
-    } else {
-      result.textContent = 'nenhum CLI de agente encontrado (modo manual)';
     }
-  } catch (e) {
-    toast('Falha ao detectar agentes: ' + e.message, true);
-  }
+  } catch { /* sala pode ter sido encerrada */ }
 }
 
-/* ---------- bind ---------- */
+/* ---------------- eventos ---------------- */
 
 function bind() {
   $('#btnNew').addEventListener('click', () => {
@@ -531,85 +762,60 @@ function bind() {
   $('#btnCreate').addEventListener('click', async () => {
     const name = $('#newName').value.trim() || 'meu-app';
     const summary = $('#newSummary').value.trim() || 'Um app criado com webuild.';
-    const btn = $('#btnCreate');
-    btn.disabled = true;
+    const button = $('#btnCreate');
+    button.disabled = true;
     try {
-      const data = await api('/api/projects', {
-        method: 'POST',
-        body: JSON.stringify({ name, summary }),
-      });
-      state.lastProject = data.path;
+      const data = await api('/api/projects', { method: 'POST', body: JSON.stringify({ name, summary }) });
       closeModal('modalNew');
       toast('Projeto criado: ' + name);
       await loadProjects();
       if (data.git_warning) toast('Aviso de git: ' + short(data.git_warning, 90), true);
-    } catch (e) {
-      toast('Não consegui criar: ' + e.message, true);
+    } catch (error) {
+      toast('Não consegui criar: ' + error.message, true);
     } finally {
-      btn.disabled = false;
+      button.disabled = false;
     }
   });
 
   $('#btnGate').addEventListener('click', () => runGate(false));
   $('#btnSend').addEventListener('click', sendMessage);
-
   $('#input').addEventListener('keydown', (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-      event.preventDefault();
-      sendMessage();
-    }
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); sendMessage(); }
   });
 
-  $('#btnSettings').addEventListener('click', () => {
-    $('#agentCommand').value = state.agentCommand || '';
+  $('#engineSelect').addEventListener('change', (event) => setActiveEngine(event.target.value));
+
+  $('#btnSettings').addEventListener('click', async () => {
+    await loadSettings();
+    renderEngineCards();
     $('#rootPath').value = state.root;
-    $('#detectResult').textContent = state.detected.length
-      ? 'detectado(s): ' + state.detected.map((a) => a.name).join(', ')
-      : 'nenhum agente detectado';
+    $('#detectResult').textContent = '—';
     openModal('modalSettings');
   });
-
-  $('#btnSaveSettings').addEventListener('click', () => {
-    state.agentCommand = $('#agentCommand').value.trim();
-    if (state.agentCommand) {
-      localStorage.setItem('webuild.agentCommand', state.agentCommand);
-    } else {
-      localStorage.removeItem('webuild.agentCommand');
-    }
-    renderAgentHint();
-    closeModal('modalSettings');
-    toast(state.agentCommand ? 'Agente salvo.' : 'Modo manual ativado.');
-  });
-
+  $('#btnSaveSettings').addEventListener('click', saveSettings);
   $('#btnDetect').addEventListener('click', detectAgents);
+
+  $('#btnShare').addEventListener('click', () => {
+    refreshShare().then(() => openModal('modalShare'));
+  });
+  $('#btnShareStart').addEventListener('click', startShare);
+  $('#btnShareStop').addEventListener('click', stopShare);
 
   $('#btnCopyPrompt').addEventListener('click', async () => {
     const text = $('#promptText').value;
-    try {
-      await navigator.clipboard.writeText(text);
-      toast('Prompt copiado.');
-    } catch (e) {
-      const area = $('#promptText');
-      area.focus();
-      area.select();
-      document.execCommand('copy');
-      toast('Prompt copiado.');
-    }
+    try { await navigator.clipboard.writeText(text); toast('Prompt copiado.'); }
+    catch { const area = $('#promptText'); area.focus(); area.select(); document.execCommand('copy'); toast('Prompt copiado.'); }
   });
 
-  document.querySelectorAll('[data-close]').forEach((btn) => {
-    btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close')));
+  $$('[data-close]').forEach((button) => {
+    button.addEventListener('click', () => closeModal(button.getAttribute('data-close')));
   });
-
-  document.querySelectorAll('.modal').forEach((modal) => {
-    modal.addEventListener('click', (event) => {
-      if (event.target === modal) closeModal(modal.id);
-    });
+  $$('.modal').forEach((modal) => {
+    modal.addEventListener('click', (event) => { if (event.target === modal) closeModal(modal.id); });
   });
-
-  document.querySelectorAll('.tab').forEach((tab) => {
+  $$('.tab').forEach((tab) => {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+      $$('.tab').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       const name = tab.getAttribute('data-tab');
       $('#panel-gate').classList.toggle('hidden', name !== 'gate');
@@ -621,33 +827,20 @@ function bind() {
     const path = event.target.value;
     if (!path) {
       state.current = null;
-      state.lastProject = '';
-      localStorage.removeItem('webuild.lastProject');
       $('#btnGate').disabled = true;
       $('#chatTitle').textContent = 'Vamos construir';
       $('#chatSub').textContent = 'Descreva o app que você quer criar.';
-      $('#chatMeta').innerHTML = '';
-      renderFiles();
-      renderSpecs();
-      renderInfo();
-      resetChat();
+      renderFiles(); renderSpecs(); renderInfo(); resetChat(); renderChatMeta();
       return;
     }
-    try {
-      await selectProject(path);
-    } catch (e) {
-      toast('Não consegui abrir o projeto: ' + e.message, true);
-    }
+    try { await selectProject(path); } catch (error) { toast('Não consegui abrir o projeto: ' + error.message, true); }
   });
 
   $('#projectList').addEventListener('click', async (event) => {
     const item = event.target.closest('[data-path]');
     if (!item) return;
-    try {
-      await selectProject(item.getAttribute('data-path'));
-    } catch (e) {
-      toast('Não consegui abrir o projeto: ' + e.message, true);
-    }
+    try { await selectProject(item.getAttribute('data-path')); }
+    catch (error) { toast('Não consegui abrir o projeto: ' + error.message, true); }
   });
 
   $('#fileTree').addEventListener('click', (event) => {
@@ -656,33 +849,28 @@ function bind() {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      document.querySelectorAll('.modal:not(.hidden)').forEach((m) => closeModal(m.id));
-    }
+    if (event.key === 'Escape') $$('.modal:not(.hidden)').forEach((modal) => closeModal(modal.id));
   });
 }
 
-/* ---------- start ---------- */
+/* ---------------- start ---------------- */
 
 async function init() {
   bind();
-  renderChatEmpty();
+  resetChat();
   try {
     const health = await api('/api/health');
     state.root = health.root;
     $('#serverInfo').textContent = 'local · v' + health.version;
     $('#serverDot').classList.add('ok');
     $('#rootPath').value = health.root;
-    await refreshAgents();
+    await loadSettings();
+    await refreshShare();
     await loadProjects();
-  } catch (e) {
+  } catch (error) {
     $('#serverInfo').textContent = 'servidor offline';
-    toast('Falha ao falar com o servidor: ' + e.message, true);
+    toast('Falha ao falar com o servidor: ' + error.message, true);
   }
-}
-
-function renderChatEmpty() {
-  resetChat();
 }
 
 init();

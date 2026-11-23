@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>webuild hub — salas colaborativas</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="hub-page">
+<div class="hub-shell">
+  <header class="room-head">
+    <div class="brand">
+      <div class="logo">◈</div>
+      <div class="brand-text">
+        <span class="brand-name">webuild hub</span>
+        <span class="brand-tag">salas colaborativas</span>
+      </div>
+    </div>
+    <div class="hub-sub" id="hubCount"></div>
+  </header>
+
+  <main class="hub-main">
+    <h1>Construindo junto</h1>
+    <p class="hub-intro">
+      Salas abertas por anfitriões do webuild. Entre, acompanhe a construção ao vivo e contribua com
+      ideias — o anfitrião transforma em mudanças que só sobem passando nos testes.
+    </p>
+    <div id="hubRooms" class="hub-rooms">
+      <div class="empty-mini">carregando…</div>
+    </div>
+  </main>
+
+  <footer class="hub-foot">
+    <span>feito com webuild · TDD para todos</span>
+  </footer>
+</div>
+<script>
+'use strict';
+const $ = (sel) => document.querySelector(sel);
+function esc(text) {
+  return String(text ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+function timeAgo(ts) {
+  const seconds = Math.floor(Math.max(0, Date.now() - Number(ts || 0)) / 1000);
+  if (seconds < 60) return 'agora';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return minutes + ' min';
+  return Math.floor(minutes / 60) + ' h';
+}
+async function refresh() {
+  try {
+    const data = await (await fetch('/api/hub')).json();
+    const rooms = data.rooms || [];
+    $('#hubCount').textContent = rooms.length + ' sala(s)';
+    $('#hubRooms').innerHTML = rooms.length
+      ? rooms.map((room) => {
+          const gate = room.gate_passed === true ? '<span class="badge ok">gate ok</span>'
+            : room.gate_passed === false ? '<span class="badge fail">gate pendente</span>'
+            : '<span class="badge">gate não rodado</span>';
+          return `<a class="hub-room" href="/room/${esc(room.id)}">
+            <div class="hub-room-title">${esc(room.title)}</div>
+            <div class="hub-room-sub">${esc(room.project_name)} — ${esc(room.project_summary)}</div>
+            <div class="hub-room-meta">${gate}<span class="badge">${room.message_count} mensagem(ns)</span><span class="badge">há ${esc(timeAgo(room.created_ms))}</span></div>
+          </a>`;
+        }).join('')
+      : '<div class="empty-mini">Nenhuma sala aberta agora. Peça um link para um anfitrião.</div>';
+  } catch (error) {
+    $('#hubRooms').innerHTML = '<div class="empty-mini">Hub indisponível no momento.</div>';
+  }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

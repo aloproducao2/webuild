@@ -419,3 +419,117 @@ textarea.input { resize: vertical; }
   .sidebar, .inspector { display: none; }
   .brand { min-width: 0; }
 }
+
+/* ---------- motores de IA ---------- */
+
+.engine-select {
+  height: 34px;
+  max-width: 190px;
+  padding: 0 10px;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  outline: none;
+}
+.engine-select:focus { border-color: rgba(94, 234, 212, 0.5); }
+.badge.share { color: var(--accent); border-color: rgba(94, 234, 212, 0.4); background: rgba(94, 234, 212, 0.08); }
+
+.engine-list { display: flex; flex-direction: column; gap: 12px; max-height: 62vh; overflow: auto; padding-right: 4px; }
+.engine-card { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: var(--panel-2); }
+.engine-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.engine-title { font-weight: 650; font-size: 13px; }
+.engine-ready { margin-left: auto; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; }
+.engine-ready.ok { color: var(--ok); }
+.engine-ready.off { color: var(--warn); }
+.engine-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.engine-card .field { margin-bottom: 10px; }
+.engine-card-actions { display: flex; justify-content: flex-end; margin-top: 4px; }
+.check { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+.check input { accent-color: var(--accent); }
+.btn.small { height: 28px; padding: 0 10px; font-size: 12px; }
+.settings-extra { margin: 14px 0 4px; }
+.settings-extra summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+
+/* ---------- compartilhar ---------- */
+
+.share-body { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.share-live { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.share-link { display: flex; gap: 8px; }
+.share-link .input { flex: 1; }
+.share-off p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.share-off p.hint { color: var(--warn); }
+
+/* ---------- sala colaborativa (página pública) ---------- */
+
+.room-page, .hub-page { min-height: 100vh; }
+.room-shell { display: flex; flex-direction: column; min-height: 100vh; }
+.room-head {
+  height: 58px; flex: 0 0 58px;
+  display: flex; align-items: center; gap: 18px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-soft);
+  background: rgba(10, 14, 20, 0.8);
+}
+.room-title { flex: 1; text-align: center; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.room-chat { display: flex; flex-direction: column; min-height: 0; padding: 16px 20px; }
+.room-banner {
+  font-size: 12px; color: var(--muted);
+  background: var(--panel); border: 1px dashed var(--border); border-radius: 10px;
+  padding: 8px 12px; margin-bottom: 12px;
+}
+.room-banner.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.3); }
+.room-banner.err { color: var(--fail); border-color: rgba(248, 113, 113, 0.3); }
+.room-project { margin-bottom: 12px; }
+.room-project-name { font-size: 16px; font-weight: 650; }
+.room-project-summary { font-size: 12.5px; color: var(--muted); margin: 3px 0 8px; }
+.room-messages { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.room-msg { border: 1px solid var(--border-soft); background: var(--panel); border-radius: 11px; padding: 9px 12px; }
+.room-msg.agent { border-color: rgba(94, 234, 212, 0.25); background: rgba(94, 234, 212, 0.04); }
+.room-msg.host { border-color: rgba(129, 140, 248, 0.25); }
+.room-msg.system { background: transparent; border-style: dashed; color: var(--muted); }
+.room-msg-head { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--faint); }
+.room-author { color: var(--text); font-weight: 600; font-size: 12px; }
+.room-kind { text-transform: uppercase; letter-spacing: 0.5px; font-size: 9.5px; }
+.room-time { margin-left: auto; }
+.room-msg-text { margin-top: 4px; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+.room-composer { display: flex; gap: 8px; padding-top: 12px; }
+.room-composer .room-name { max-width: 130px; }
+.room-composer .input { flex: 1; }
+.room-side { border-left: 1px solid var(--border-soft); padding: 14px; background: rgba(13, 18, 25, 0.6); overflow: auto; }
+.room-hint { font-size: 12px; color: var(--muted); line-height: 1.6; }
+.gate-status.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.3); background: rgba(52, 211, 153, 0.06); }
+.gate-status.fail { color: var(--fail); border-color: rgba(248, 113, 113, 0.3); background: rgba(248, 113, 113, 0.06); }
+
+/* ---------- hub ---------- */
+
+.hub-shell { max-width: 980px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; padding: 0 20px; }
+.hub-sub { flex: 1; text-align: right; color: var(--muted); font-size: 12px; }
+.hub-main { flex: 1; padding: 40px 0; }
+.hub-main h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.4px; }
+.hub-intro { margin: 0 0 24px; color: var(--muted); font-size: 13.5px; max-width: 640px; }
+.hub-rooms { display: flex; flex-direction: column; gap: 10px; }
+.hub-room {
+  display: block;
+  text-decoration: none;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 14px 16px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.hub-room:hover { border-color: rgba(94, 234, 212, 0.45); background: var(--panel-2); }
+.hub-room-title { font-weight: 650; font-size: 14.5px; }
+.hub-room-sub { color: var(--muted); font-size: 12.5px; margin: 4px 0 8px; }
+.hub-room-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.hub-foot { padding: 18px 0 26px; color: var(--faint); font-size: 11.5px; text-align: center; border-top: 1px solid var(--border-soft); }
+
+@media (max-width: 860px) {
+  .room-main { grid-template-columns: 1fr; }
+  .room-side { display: none; }
+  .engine-grid { grid-template-columns: 1fr; }
+  .top-actions .btn.ghost { display: none; }
+  .engine-select { max-width: 130px; }
+}

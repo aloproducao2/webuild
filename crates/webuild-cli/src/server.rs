@@ -1,29 +1,49 @@
 //! Servidor HTTP local e API da interface do webuild.
 //!
-//! Feito à mão (sem dependências) para manter o build simples e rápido:
-//! rotas JSON + streaming de agente por SSE + assets embutidos.
+//! Recursos: projetos, gate, engines por API/CLI, salas colaborativas e túnel público
+//! temporário (Cloudflare). Acesso externo (via túnel) só enxerga salas e o hub — nunca
+//! configurações, chaves, arquivos ou gate do projeto.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use webuild_core::json::{self, Json};
 use webuild_core::manifest::Manifest;
+use webuild_core::util::truncate;
 use webuild_core::{project, scan, template};
 
 use crate::agent::{self, AgentEvent};
+use crate::engine::{self, EngineEvent};
+use crate::rooms::{Room, RoomStore};
+use crate::settings::{self, Engine, Settings};
+use crate::tunnel::{self, Tunnel};
 
 const INDEX_HTML: &str = include_str!("../ui/index.html");
 const STYLE_CSS: &str = include_str!("../ui/style.css");
 const APP_JS: &str = include_str!("../ui/app.js");
+const ROOM_HTML: &str = include_str!("../ui/room.html");
+const ROOM_JS: &str = include_str!("../ui/room.js");
+const HUB_HTML: &str = include_str!("../ui/hub.html");
 
 pub struct ServerConfig {
     pub root: PathBuf,
     pub port: u16,
     pub open_browser: bool,
+}
+
+struct AppState {
+    root: PathBuf,
+    port: u16,
+    settings: Mutex<Settings>,
+    rooms: Mutex<RoomStore>,
+    tunnel: Mutex<Option<Tunnel>>,
+    shared_room: Mutex<Option<String>>,
 }
 
 pub fn serve(config: ServerConfig) -> webuild_core::Result<()> {
@@ -49,18 +69,22 @@ pub fn serve(config: ServerConfig) -> webuild_core::Result<()> {
         open_browser(&url);
     }
 
-    let shared = Arc::new(ServerConfig {
+    let state = Arc::new(AppState {
         root,
         port: config.port,
-        open_browser: false,
+        settings: Mutex::new(settings::load()),
+        rooms: Mutex::new(RoomStore::load()),
+        tunnel: Mutex::new(None),
+        shared_room: Mutex::new(None),
     });
 
-    for stream in listener.incoming() {
-        match stream {
+    for incoming in listener.incoming() {
+        match incoming {
             Ok(stream) => {
-                let cfg = Arc::clone(&shared);
+                let state = Arc::clone(&state);
+                let peer = stream.peer_addr().ok();
                 thread::spawn(move || {
-                    let _ = handle_connection(stream, &cfg);
+                    let _ = handle_connection(stream, &state, peer);
                 });
             }
             Err(_) => continue,
@@ -73,6 +97,7 @@ struct Request {
     method: String,
     path: String,
     query: HashMap<String, String>,
+    headers: HashMap<String, String>,
     body: Vec<u8>,
 }
 
@@ -86,12 +111,17 @@ impl Request {
     }
 }
 
-fn handle_connection(mut stream: TcpStream, cfg: &ServerConfig) -> std::io::Result<()> {
+fn handle_connection(
+    mut stream: TcpStream,
+    state: &Arc<AppState>,
+    peer: Option<SocketAddr>,
+) -> std::io::Result<()> {
     let request = match read_request(&mut stream) {
-        Some(r) => r,
+        Some(request) => request,
         None => return Ok(()),
     };
-    if let Err(message) = route(&mut stream, &request, cfg) {
+    let external = is_external(peer, &request);
+    if let Err(message) = route(&mut stream, &request, state, external) {
         let body = Json::obj(vec![("error", Json::str(message))]).render();
         send(
             &mut stream,
@@ -104,36 +134,80 @@ fn handle_connection(mut stream: TcpStream, cfg: &ServerConfig) -> std::io::Resu
     Ok(())
 }
 
-fn route(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Result<(), String> {
+/// Visitante veio pelo túnel? (IP não local, cabeçalhos de proxy ou Host público.)
+fn is_external(peer: Option<SocketAddr>, request: &Request) -> bool {
+    let loopback = peer.map(|addr| addr.ip().is_loopback()).unwrap_or(false);
+    let proxied = ["cf-connecting-ip", "x-forwarded-for", "x-real-ip", "cf-ray"]
+        .iter()
+        .any(|name| request.headers.contains_key(*name));
+    let host = request
+        .headers
+        .get("host")
+        .map(|value| value.to_lowercase())
+        .unwrap_or_default();
+    let host_local = host.is_empty()
+        || host.starts_with("127.0.0.1")
+        || host.starts_with("localhost")
+        || host.starts_with("[::1]");
+    !loopback || proxied || !host_local
+}
+
+fn is_public_route(method: &str, path: &str) -> bool {
+    match (method, path) {
+        ("GET", "/") | ("GET", "/hub") | ("GET", "/style.css") | ("GET", "/room.js")
+        | ("GET", "/favicon.ico") | ("GET", "/api/hub") => true,
+        ("GET", p) if p.starts_with("/room/") => true,
+        ("GET", p) if p.starts_with("/api/room/") => true,
+        ("POST", p) if p.starts_with("/api/room/") && p.ends_with("/messages") => true,
+        _ => false,
+    }
+}
+
+fn route(
+    stream: &mut TcpStream,
+    req: &Request,
+    state: &Arc<AppState>,
+    external: bool,
+) -> Result<(), String> {
+    if external && !is_public_route(&req.method, &req.path) {
+        let body = Json::obj(vec![(
+            "error",
+            Json::str("acesso externo restrito à sala e ao hub"),
+        )])
+        .render();
+        send(
+            stream,
+            403,
+            "Forbidden",
+            "application/json; charset=utf-8",
+            body.as_bytes(),
+        );
+        return Ok(());
+    }
+
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/") => {
-            send(
-                stream,
-                200,
-                "OK",
-                "text/html; charset=utf-8",
-                INDEX_HTML.as_bytes(),
-            );
+            send_asset(stream, if external { HUB_HTML } else { INDEX_HTML }, "text/html");
+            Ok(())
+        }
+        ("GET", "/hub") => {
+            send_asset(stream, HUB_HTML, "text/html");
+            Ok(())
+        }
+        ("GET", "/room.js") => {
+            send_asset(stream, ROOM_JS, "application/javascript");
             Ok(())
         }
         ("GET", "/style.css") => {
-            send(
-                stream,
-                200,
-                "OK",
-                "text/css; charset=utf-8",
-                STYLE_CSS.as_bytes(),
-            );
+            send_asset(stream, STYLE_CSS, "text/css");
             Ok(())
         }
         ("GET", "/app.js") => {
-            send(
-                stream,
-                200,
-                "OK",
-                "application/javascript; charset=utf-8",
-                APP_JS.as_bytes(),
-            );
+            send_asset(stream, APP_JS, "application/javascript");
+            Ok(())
+        }
+        ("GET", "/favicon.ico") => {
+            send(stream, 204, "No Content", "image/x-icon", b"");
             Ok(())
         }
         ("GET", "/api/health") => {
@@ -141,46 +215,54 @@ fn route(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Result<()
                 ("ok", Json::Bool(true)),
                 ("name", Json::str("webuild")),
                 ("version", Json::str(webuild_core::VERSION)),
-                ("root", Json::str(path_str(&cfg.root))),
+                ("root", Json::str(path_str(&state.root))),
             ]);
             respond_json(stream, 200, &body)
         }
-        ("GET", "/api/projects") => api_projects(stream, req, cfg),
-        ("POST", "/api/projects") => api_create_project(stream, req, cfg),
-        ("GET", "/api/project") => api_project(stream, req, cfg),
-        ("GET", "/api/file") => api_file(stream, req, cfg),
-        ("POST", "/api/gate") => api_gate(stream, req, cfg),
+        ("GET", "/api/projects") => api_projects(stream, req, state),
+        ("POST", "/api/projects") => api_create_project(stream, req, state),
+        ("GET", "/api/project") => api_project(stream, req, state),
+        ("GET", "/api/file") => api_file(stream, req, state),
+        ("POST", "/api/gate") => api_gate(stream, req, state),
         ("GET", "/api/agents") => api_agents(stream),
-        ("POST", "/api/prompt") => api_prompt(stream, req, cfg),
-        ("POST", "/api/agent") => api_agent(stream, req, cfg),
-        _ => {
-            send(
-                stream,
-                404,
-                "Not Found",
-                "application/json; charset=utf-8",
-                b"{\"error\":\"rota nao encontrada\"}",
-            );
+        ("POST", "/api/prompt") => api_prompt(stream, req, state),
+        ("POST", "/api/agent") => api_agent(stream, req, state),
+        ("GET", "/api/settings") => api_settings_get(stream, state),
+        ("POST", "/api/settings") => api_settings_post(stream, req, state),
+        ("POST", "/api/chat") => api_chat(stream, req, state),
+        ("GET", "/api/share") => api_share_status(stream, state),
+        ("POST", "/api/share/start") => api_share_start(stream, req, state),
+        ("POST", "/api/share/stop") => api_share_stop(stream, state),
+        ("GET", "/api/rooms") => api_rooms(stream, state),
+        ("POST", "/api/rooms") => api_room_create(stream, req, state),
+        ("GET", "/api/hub") => api_hub(stream, state),
+        ("GET", p) if p.starts_with("/room/") => {
+            send_asset(stream, ROOM_HTML, "text/html");
             Ok(())
         }
+        _ => api_room_dynamic(stream, req, state, external),
     }
 }
 
-fn api_projects(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Result<(), String> {
+// ---------------------------------------------------------------------------
+// Projetos e gate
+// ---------------------------------------------------------------------------
+
+fn api_projects(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
     let root = match req.query("root") {
         Some(path) if !path.trim().is_empty() => {
             let canonical = PathBuf::from(path)
                 .canonicalize()
                 .map_err(|e| format!("raiz inválida: {}", e))?;
-            if !canonical.starts_with(&cfg.root) {
+            if !canonical.starts_with(&state.root) {
                 return Err("raiz fora da pasta de projetos".to_string());
             }
             canonical
         }
-        _ => cfg.root.clone(),
+        _ => state.root.clone(),
     };
     let entries = project::find_projects(&root, 200);
-    let projects: Vec<Json> = entries.iter().map(|e| e.to_json()).collect();
+    let projects: Vec<Json> = entries.iter().map(|entry| entry.to_json()).collect();
     let body = Json::obj(vec![
         ("root", Json::str(path_str(&root))),
         ("projects", Json::Arr(projects)),
@@ -191,12 +273,12 @@ fn api_projects(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Re
 fn api_create_project(
     stream: &mut TcpStream,
     req: &Request,
-    cfg: &ServerConfig,
+    state: &Arc<AppState>,
 ) -> Result<(), String> {
     let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
     let name = body
         .get("name")
-        .and_then(|v| v.as_str())
+        .and_then(|value| value.as_str())
         .unwrap_or("meu-app")
         .trim()
         .to_string();
@@ -205,18 +287,18 @@ fn api_create_project(
     }
     let summary = body
         .get("summary")
-        .and_then(|v| v.as_str())
+        .and_then(|value| value.as_str())
         .unwrap_or("Um app criado com webuild.")
         .trim()
         .to_string();
-    let root = match body.get("root").and_then(|v| v.as_str()) {
+    let root = match body.get("root").and_then(|value| value.as_str()) {
         Some(path) if !path.trim().is_empty() => PathBuf::from(path),
-        _ => cfg.root.clone(),
+        _ => state.root.clone(),
     };
     let root = root
         .canonicalize()
         .map_err(|e| format!("pasta inválida: {}", e))?;
-    if !root.starts_with(&cfg.root) {
+    if !root.starts_with(&state.root) {
         return Err("pasta fora da raiz de projetos".to_string());
     }
     let folder = folder_name(&name);
@@ -250,13 +332,14 @@ fn api_create_project(
     respond_json(stream, 200, &body)
 }
 
-fn api_project(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Result<(), String> {
+fn api_project(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
     let path = req
         .query("path")
         .ok_or_else(|| "parâmetro `path` obrigatório".to_string())?;
-    let root = resolve_project(cfg, path)?;
+    let root = resolve_project(state, path)?;
     let manifest = Manifest::load(&root).map_err(|e| e.message)?;
     let index = scan::index(&root, &manifest).ok();
+
     let spec_ids: Vec<Json> = index
         .as_ref()
         .map(|i| i.ids.keys().cloned().map(Json::Str).collect())
@@ -283,7 +366,7 @@ fn api_project(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Res
     let body = Json::obj(vec![
         ("name", Json::str(manifest.project.name.clone())),
         ("path", Json::str(path_str(&root))),
-        ("root", Json::str(path_str(&cfg.root))),
+        ("root", Json::str(path_str(&state.root))),
         ("summary", Json::str(manifest.project.summary.clone())),
         ("license", Json::str(manifest.project.license.clone())),
         ("visibility", Json::str(manifest.project.visibility.clone())),
@@ -327,14 +410,14 @@ fn api_project(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Res
     respond_json(stream, 200, &body)
 }
 
-fn api_file(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Result<(), String> {
+fn api_file(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
     let project_path = req
         .query("path")
         .ok_or_else(|| "parâmetro `path` obrigatório".to_string())?;
     let file = req
         .query("file")
         .ok_or_else(|| "parâmetro `file` obrigatório".to_string())?;
-    let root = resolve_project(cfg, project_path)?;
+    let root = resolve_project(state, project_path)?;
     let full = project::safe_join(&root, file).map_err(|e| e.message)?;
     let canonical = full
         .canonicalize()
@@ -351,30 +434,25 @@ fn api_file(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Result
     respond_json(stream, 200, &body)
 }
 
-fn api_gate(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Result<(), String> {
+fn api_gate(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
     let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
     let path = body
         .get("path")
-        .and_then(|v| v.as_str())
+        .and_then(|value| value.as_str())
         .ok_or_else(|| "informe o `path` do projeto".to_string())?;
     let fast = body
         .get("fast")
-        .and_then(|v| v.as_bool())
+        .and_then(|value| value.as_bool())
         .unwrap_or(false);
-    let root = resolve_project(cfg, path)?;
+    let root = resolve_project(state, path)?;
     let report = webuild_gate::run(&root, &webuild_gate::GateOptions { fast })
         .map_err(|e| e.message)?;
-    let json = report.to_json();
-    let rendered = json.render();
-    send(
-        stream,
-        200,
-        "OK",
-        "application/json; charset=utf-8",
-        rendered.as_bytes(),
-    );
-    Ok(())
+    respond_json(stream, 200, &report.to_json())
 }
+
+// ---------------------------------------------------------------------------
+// Agentes e engines
+// ---------------------------------------------------------------------------
 
 fn api_agents(stream: &mut TcpStream) -> Result<(), String> {
     let agents = agent::detect();
@@ -387,7 +465,7 @@ fn api_agents(stream: &mut TcpStream) -> Result<(), String> {
         (
             "suggested",
             match first {
-                Some(cmd) => Json::str(cmd),
+                Some(command) => Json::str(command),
                 None => Json::Null,
             },
         ),
@@ -395,20 +473,37 @@ fn api_agents(stream: &mut TcpStream) -> Result<(), String> {
     respond_json(stream, 200, &body)
 }
 
-fn api_prompt(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Result<(), String> {
+fn api_settings_get(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(), String> {
+    let settings = state.settings.lock().map_err(|_| "estado travado")?;
+    respond_json(stream, 200, &settings.to_public_json())
+}
+
+fn api_settings_post(
+    stream: &mut TcpStream,
+    req: &Request,
+    state: &Arc<AppState>,
+) -> Result<(), String> {
+    let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
+    let mut settings = state.settings.lock().map_err(|_| "estado travado")?;
+    settings.apply_update(&body).map_err(|e| e.message)?;
+    settings::save(&settings).map_err(|e| e.message)?;
+    respond_json(stream, 200, &settings.to_public_json())
+}
+
+fn api_prompt(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
     let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
     let path = body
         .get("path")
-        .and_then(|v| v.as_str())
+        .and_then(|value| value.as_str())
         .ok_or_else(|| "informe o `path` do projeto".to_string())?;
     let message = body
         .get("message")
-        .and_then(|v| v.as_str())
+        .and_then(|value| value.as_str())
         .unwrap_or("")
         .trim()
         .to_string();
-    let root = resolve_project(cfg, path)?;
-    let prompt = build_prompt(&root, &message);
+    let root = resolve_project(state, path)?;
+    let prompt = build_prompt(&root, &message, "");
     let body = Json::obj(vec![
         ("prompt", Json::str(prompt)),
         ("manual", Json::Bool(true)),
@@ -416,15 +511,16 @@ fn api_prompt(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Resu
     respond_json(stream, 200, &body)
 }
 
-fn api_agent(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Result<(), String> {
+/// Agente CLI (Claude Code, Codex, ...), streaming de linhas.
+fn api_agent(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
     let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
     let path = body
         .get("path")
-        .and_then(|v| v.as_str())
+        .and_then(|value| value.as_str())
         .ok_or_else(|| "informe o `path` do projeto".to_string())?;
     let message = body
         .get("message")
-        .and_then(|v| v.as_str())
+        .and_then(|value| value.as_str())
         .unwrap_or("")
         .trim()
         .to_string();
@@ -433,7 +529,7 @@ fn api_agent(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Resul
     }
     let command = body
         .get("command")
-        .and_then(|v| v.as_str())
+        .and_then(|value| value.as_str())
         .unwrap_or("")
         .trim()
         .to_string();
@@ -442,20 +538,524 @@ fn api_agent(stream: &mut TcpStream, req: &Request, cfg: &ServerConfig) -> Resul
             .first()
             .map(|a| a.command.clone())
             .ok_or_else(|| {
-                "nenhum agente configurado. Vá em Configurações e informe o comando (ex.: claude -p \"{prompt}\")."
+                "nenhum agente CLI configurado. Vá em Configurações e informe o comando (ex.: claude -p \"{prompt}\")."
                     .to_string()
             })?
     } else {
         command
     };
-    let root = resolve_project(cfg, path)?;
-    let prompt = build_prompt(&root, &message);
+    let room_id = body
+        .get("room_id")
+        .and_then(|value| value.as_str())
+        .map(|s| s.to_string());
+    let root = resolve_project(state, path)?;
+    let room_context = room_id
+        .as_ref()
+        .map(|id| room_transcript(state, id))
+        .unwrap_or_default();
+    let prompt = build_prompt(&root, &message, &room_context);
+
+    if let Some(id) = room_id.as_deref() {
+        if let Ok(mut rooms) = state.rooms.lock() {
+            rooms.add_message(id, "Anfitrião", &message, "host");
+        }
+    }
+
     let rx = agent::run(&command, &prompt, &root);
-    stream_sse(stream, rx);
+    let mapped = map_agent_events(rx);
+    stream_sse(stream, mapped, None);
     Ok(())
 }
 
-fn build_prompt(root: &Path, message: &str) -> String {
+fn map_agent_events(rx: Receiver<AgentEvent>) -> Receiver<Json> {
+    let (tx, mapped) = channel::<Json>();
+    thread::spawn(move || {
+        for event in rx {
+            let _ = tx.send(event.to_json());
+        }
+    });
+    mapped
+}
+
+/// Engine por API (DeepSeek/OpenRouter/Anthropic), streaming de eventos do agente.
+fn api_chat(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
+    let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
+    let path = body
+        .get("path")
+        .and_then(|value| value.as_str())
+        .ok_or_else(|| "informe o `path` do projeto".to_string())?;
+    let message = body
+        .get("message")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if message.is_empty() {
+        return Err("escreva o que você quer construir".to_string());
+    }
+    let room_id = body
+        .get("room_id")
+        .and_then(|value| value.as_str())
+        .map(|s| s.to_string());
+
+    let root = resolve_project(state, path)?;
+    let engine_config: Engine = {
+        let settings_guard = state.settings.lock().map_err(|_| "estado travado")?;
+        let engine = settings_guard
+            .active_engine()
+            .cloned()
+            .ok_or_else(|| "nenhum engine configurado".to_string())?;
+        if !engine.is_api() {
+            return Err(format!(
+                "o engine ativo `{}` é de CLI; use o caminho de agente CLI",
+                engine.label
+            ));
+        }
+        if !engine.has_key() {
+            return Err(format!(
+                "configure a chave do engine `{}` em Configurações",
+                engine.label
+            ));
+        }
+        engine
+    };
+
+    let room_context = room_id
+        .as_ref()
+        .map(|id| room_transcript(state, id))
+        .unwrap_or_default();
+    let prompt = if room_context.trim().is_empty() {
+        message.clone()
+    } else {
+        format!(
+            "{}\n\nMensagens da sala colaborativa até agora (use como contexto):\n{}",
+            message, room_context
+        )
+    };
+
+    if let Some(id) = room_id.as_deref() {
+        if let Ok(mut rooms) = state.rooms.lock() {
+            rooms.add_message(id, "Anfitrião", &message, "host");
+        }
+    }
+
+    let (tx, rx) = channel::<Json>();
+    let project = root.clone();
+    let state = Arc::clone(state);
+    let room_for_thread = room_id.clone();
+    thread::spawn(move || {
+        let event_tx = tx.clone();
+        let mut emit = |event: EngineEvent| {
+            let _ = event_tx.send(event.to_json());
+        };
+        let result = engine::run(&project, &engine_config, &prompt, &mut emit);
+        match result {
+            Ok(summary) => {
+                if let Some(id) = room_for_thread.as_deref() {
+                    if let Ok(mut rooms) = state.rooms.lock() {
+                        let text = if summary.trim().is_empty() {
+                            "agente concluiu a tarefa".to_string()
+                        } else {
+                            truncate(summary.trim(), 4000)
+                        };
+                        rooms.add_message(id, "Agente", &text, "agent");
+                    }
+                }
+                let _ = tx.send(Json::obj(vec![
+                    ("type", Json::str("done")),
+                    ("summary", Json::str(summary)),
+                ]));
+            }
+            Err(e) => {
+                let _ = tx.send(Json::obj(vec![
+                    ("type", Json::str("error")),
+                    ("message", Json::str(e.message)),
+                ]));
+            }
+        }
+    });
+
+    stream_sse(stream, rx, Some(Json::obj(vec![("type", Json::str("end"))])));
+    Ok(())
+}
+
+fn room_transcript(state: &Arc<AppState>, room_id: &str) -> String {
+    let rooms = match state.rooms.lock() {
+        Ok(rooms) => rooms,
+        Err(_) => return String::new(),
+    };
+    let room = match rooms.get(room_id) {
+        Some(room) => room,
+        None => return String::new(),
+    };
+    room.messages
+        .iter()
+        .rev()
+        .take(20)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .map(|message| format!("[{}] {}: {}", message.kind, message.author, message.text))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+// ---------------------------------------------------------------------------
+// Compartilhamento (sala + túnel Cloudflare)
+// ---------------------------------------------------------------------------
+
+fn api_share_status(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(), String> {
+    let tunnel_guard = state.tunnel.lock().map_err(|_| "estado travado")?;
+    let room_id = state
+        .shared_room
+        .lock()
+        .map_err(|_| "estado travado")?
+        .clone();
+    let room = room_id
+        .as_deref()
+        .and_then(|id| state.rooms.lock().ok().and_then(|rooms| rooms.get(id).cloned()));
+    let (active, url, started_ms) = match tunnel_guard.as_ref() {
+        Some(tunnel) => (true, Some(tunnel.url.clone()), Some(tunnel.started_ms)),
+        None => (false, None, None),
+    };
+    let body = Json::obj(vec![
+        ("active", Json::Bool(active)),
+        (
+            "tunnel_url",
+            match &url {
+                Some(url) => Json::str(url.clone()),
+                None => Json::Null,
+            },
+        ),
+        (
+            "started_ms",
+            match started_ms {
+                Some(value) => Json::num(value as f64),
+                None => Json::Null,
+            },
+        ),
+        (
+            "room_id",
+            match &room_id {
+                Some(id) => Json::str(id.clone()),
+                None => Json::Null,
+            },
+        ),
+        (
+            "room_url",
+            match (&url, &room_id) {
+                (Some(url), Some(id)) => Json::str(format!("{}/room/{}", url, id)),
+                _ => Json::Null,
+            },
+        ),
+        (
+            "room",
+            match &room {
+                Some(room) => room.to_public_json(),
+                None => Json::Null,
+            },
+        ),
+        (
+            "cloudflared",
+            Json::Bool(tunnel::find_cloudflared().is_some()),
+        ),
+    ]);
+    respond_json(stream, 200, &body)
+}
+
+fn api_share_start(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
+    let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
+    let path = body
+        .get("path")
+        .and_then(|value| value.as_str())
+        .ok_or_else(|| "informe o `path` do projeto".to_string())?;
+    let title = body
+        .get("title")
+        .and_then(|value| value.as_str())
+        .unwrap_or("Sala de colaboração")
+        .trim()
+        .to_string();
+    let root = resolve_project(state, path)?;
+    let manifest = Manifest::load(&root).map_err(|e| e.message)?;
+
+    let room = {
+        let mut rooms = state.rooms.lock().map_err(|_| "estado travado")?;
+        rooms.create(
+            path_str(&root),
+            manifest.project.name.clone(),
+            manifest.project.summary.clone(),
+            if title.is_empty() {
+                format!("Live build de {}", manifest.project.name)
+            } else {
+                title
+            },
+        )
+    };
+
+    let mut tunnel_guard = state.tunnel.lock().map_err(|_| "estado travado")?;
+    let tunnel_url = match tunnel_guard.as_ref() {
+        Some(tunnel) => tunnel.url.clone(),
+        None => match tunnel::start(state.port, Duration::from_secs(60)) {
+            Ok(tunnel) => {
+                let url = tunnel.url.clone();
+                *tunnel_guard = Some(tunnel);
+                url
+            }
+            Err(e) => {
+                if let Ok(mut rooms) = state.rooms.lock() {
+                    rooms.remove(&room.id);
+                }
+                return Err(e.message);
+            }
+        },
+    };
+
+    *state.shared_room.lock().map_err(|_| "estado travado")? = Some(room.id.clone());
+    let room_url = format!("{}/room/{}", tunnel_url, room.id);
+    let body = Json::obj(vec![
+        ("ok", Json::Bool(true)),
+        ("room_id", Json::str(room.id.clone())),
+        ("tunnel_url", Json::str(tunnel_url)),
+        ("room_url", Json::str(room_url)),
+        ("room", room.to_public_json()),
+    ]);
+    respond_json(stream, 200, &body)
+}
+
+fn api_share_stop(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(), String> {
+    let tunnel = state.tunnel.lock().map_err(|_| "estado travado")?.take();
+    if let Some(tunnel) = tunnel {
+        tunnel.stop();
+    }
+    *state.shared_room.lock().map_err(|_| "estado travado")? = None;
+    let body = Json::obj(vec![("ok", Json::Bool(true)), ("active", Json::Bool(false))]);
+    respond_json(stream, 200, &body)
+}
+
+// ---------------------------------------------------------------------------
+// Salas (hub colaborativo)
+// ---------------------------------------------------------------------------
+
+fn api_rooms(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(), String> {
+    let rooms = state.rooms.lock().map_err(|_| "estado travado")?;
+    let items: Vec<Json> = rooms
+        .rooms
+        .iter()
+        .rev()
+        .map(|room| {
+            let mut json = room.to_public_json();
+            if let Json::Obj(pairs) = &mut json {
+                pairs.push((
+                    "project_path".to_string(),
+                    Json::str(room.project_path.clone()),
+                ));
+            }
+            json
+        })
+        .collect();
+    respond_json(stream, 200, &Json::obj(vec![("rooms", Json::Arr(items))]))
+}
+
+fn api_room_create(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
+    let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
+    let path = body
+        .get("path")
+        .and_then(|value| value.as_str())
+        .ok_or_else(|| "informe o `path` do projeto".to_string())?;
+    let title = body
+        .get("title")
+        .and_then(|value| value.as_str())
+        .unwrap_or("Sala de colaboração")
+        .trim()
+        .to_string();
+    let root = resolve_project(state, path)?;
+    let manifest = Manifest::load(&root).map_err(|e| e.message)?;
+    let room = {
+        let mut rooms = state.rooms.lock().map_err(|_| "estado travado")?;
+        rooms.create(
+            path_str(&root),
+            manifest.project.name.clone(),
+            manifest.project.summary.clone(),
+            title,
+        )
+    };
+    respond_json(stream, 200, &room.to_public_json())
+}
+
+fn api_hub(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(), String> {
+    let rooms = state.rooms.lock().map_err(|_| "estado travado")?;
+    let items: Vec<Json> = rooms
+        .rooms
+        .iter()
+        .rev()
+        .map(|room| room.to_public_json())
+        .collect();
+    respond_json(
+        stream,
+        200,
+        &Json::obj(vec![
+            ("name", Json::str("webuild hub")),
+            ("rooms", Json::Arr(items)),
+        ]),
+    )
+}
+
+fn api_room_dynamic(
+    stream: &mut TcpStream,
+    req: &Request,
+    state: &Arc<AppState>,
+    external: bool,
+) -> Result<(), String> {
+    let path = req.path.as_str();
+    let rest = match path.strip_prefix("/api/room/") {
+        Some(rest) => rest,
+        None => {
+            send(
+                stream,
+                404,
+                "Not Found",
+                "application/json; charset=utf-8",
+                b"{\"error\":\"rota nao encontrada\"}",
+            );
+            return Ok(());
+        }
+    };
+    let (room_id, action) = match rest.split_once('/') {
+        Some((id, action)) => (id, action),
+        None => (rest, ""),
+    };
+
+    match (req.method.as_str(), action) {
+        ("GET", "") => {
+            let snapshot = {
+                let rooms = state.rooms.lock().map_err(|_| "estado travado")?;
+                match rooms.get(room_id) {
+                    Some(room) => room_snapshot(room),
+                    None => return Err("sala não encontrada".to_string()),
+                }
+            };
+            respond_json(stream, 200, &snapshot)
+        }
+        ("POST", "messages") => {
+            let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
+            let text = body
+                .get("text")
+                .and_then(|value| value.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let author = body
+                .get("author")
+                .and_then(|value| value.as_str())
+                .unwrap_or("Convidado")
+                .to_string();
+            let kind = if external { "guest" } else { "host" };
+            let message = {
+                let mut rooms = state.rooms.lock().map_err(|_| "estado travado")?;
+                rooms
+                    .add_message(room_id, &author, &text, kind)
+                    .ok_or_else(|| "mensagem vazia".to_string())?
+            };
+            respond_json(stream, 200, &message.to_json())
+        }
+        ("POST", "gate") => {
+            if external {
+                return Err("somente o anfitrião pode rodar o gate".to_string());
+            }
+            let snapshot = {
+                let rooms = state.rooms.lock().map_err(|_| "estado travado")?;
+                match rooms.get(room_id) {
+                    Some(room) => room.project_path.clone(),
+                    None => return Err("sala não encontrada".to_string()),
+                }
+            };
+            let project_path = PathBuf::from(&snapshot);
+            let report = webuild_gate::run(&project_path, &webuild_gate::GateOptions { fast: false })
+                .map_err(|e| e.message)?;
+            let summary = truncate(&report.to_human(), 4000);
+            if let Ok(mut rooms) = state.rooms.lock() {
+                rooms.set_gate(room_id, report.passed, summary.clone());
+                let text = if report.passed {
+                    "Gate passou: pronto para propor.".to_string()
+                } else {
+                    "Gate NÃO passou ainda. Veja os detalhes no painel do anfitrião.".to_string()
+                };
+                rooms.add_message(room_id, "webuild", &text, "system");
+            }
+            respond_json(stream, 200, &report.to_json())
+        }
+        _ => {
+            send(
+                stream,
+                404,
+                "Not Found",
+                "application/json; charset=utf-8",
+                b"{\"error\":\"acao de sala nao encontrada\"}",
+            );
+            Ok(())
+        }
+    }
+}
+
+fn room_snapshot(room: &Room) -> Json {
+    let project_path = PathBuf::from(&room.project_path);
+    let manifest = Manifest::load(&project_path).ok();
+    let spec_ids: Vec<Json> = manifest
+        .as_ref()
+        .and_then(|m| scan::index(&project_path, m).ok())
+        .map(|index| index.ids.keys().cloned().map(Json::Str).collect())
+        .unwrap_or_default();
+    Json::obj(vec![
+        ("room", room.to_public_json()),
+        (
+            "project",
+            Json::obj(vec![
+                (
+                    "name",
+                    Json::str(
+                        manifest
+                            .as_ref()
+                            .map(|m| m.project.name.clone())
+                            .unwrap_or_else(|| room.project_name.clone()),
+                    ),
+                ),
+                (
+                    "summary",
+                    Json::str(
+                        manifest
+                            .as_ref()
+                            .map(|m| m.project.summary.clone())
+                            .unwrap_or_else(|| room.project_summary.clone()),
+                    ),
+                ),
+                ("spec_ids", Json::Arr(spec_ids)),
+            ]),
+        ),
+        (
+            "gate",
+            Json::obj(vec![
+                (
+                    "passed",
+                    match room.gate_passed {
+                        Some(passed) => Json::Bool(passed),
+                        None => Json::Null,
+                    },
+                ),
+                ("summary", Json::str(room.gate_summary.clone())),
+            ]),
+        ),
+        (
+            "messages",
+            Json::Arr(room.messages.iter().map(|m| m.to_json()).collect()),
+        ),
+    ])
+}
+
+// ---------------------------------------------------------------------------
+// Prompt e utilidades
+// ---------------------------------------------------------------------------
+
+fn build_prompt(root: &Path, message: &str, room_context: &str) -> String {
     let manifest = Manifest::load(root).ok();
     let name = manifest
         .as_ref()
@@ -495,10 +1095,15 @@ fn build_prompt(root: &Path, message: &str) -> String {
     } else {
         message
     };
+    let room_block = if room_context.trim().is_empty() {
+        String::new()
+    } else {
+        format!("\nConversa da sala colaborativa (contexto):\n{}\n", room_context)
+    };
 
     format!(
         "Você é o agente construtor do webuild.\n\n\
-Projeto: {name} — {summary}\nPasta: {path}\nObjetivo do usuário: {message}\n\n\
+Projeto: {name} — {summary}\nPasta: {path}\nObjetivo do usuário: {message}\n{room_block}\n\
 Contexto:\n\
 - IDs de spec: {specs}\n\
 - Arquivos de teste: {tests}\n\
@@ -520,6 +1125,7 @@ Regras:\n\
         summary = summary,
         path = path_str(root),
         message = message,
+        room_block = room_block,
         specs = if specs.is_empty() { "(nenhum ainda)".to_string() } else { specs },
         tests = if tests.is_empty() { "(nenhum ainda)".to_string() } else { tests },
         test_cmd = test_cmd,
@@ -527,34 +1133,11 @@ Regras:\n\
     )
 }
 
-fn stream_sse(stream: &mut TcpStream, rx: std::sync::mpsc::Receiver<AgentEvent>) {
-    let header = "HTTP/1.1 200 OK\r\n\
-Content-Type: text/event-stream; charset=utf-8\r\n\
-Cache-Control: no-cache\r\n\
-Connection: keep-alive\r\n\
-X-Accel-Buffering: no\r\n\
-Access-Control-Allow-Origin: *\r\n\r\n";
-    if stream.write_all(header.as_bytes()).is_err() {
-        return;
-    }
-    let _ = stream.flush();
-    for event in rx {
-        let data = event.to_json().render();
-        let payload = format!("data: {}\n\n", data);
-        if stream.write_all(payload.as_bytes()).is_err() {
-            break;
-        }
-        let _ = stream.flush();
-    }
-    let _ = stream.write_all(b"data: {\"type\":\"end\"}\n\n");
-    let _ = stream.flush();
-}
-
-fn resolve_project(cfg: &ServerConfig, path: &str) -> Result<PathBuf, String> {
+fn resolve_project(state: &Arc<AppState>, path: &str) -> Result<PathBuf, String> {
     let canonical = PathBuf::from(path)
         .canonicalize()
         .map_err(|e| format!("projeto não encontrado: {}", e))?;
-    if !canonical.starts_with(&cfg.root) {
+    if !canonical.starts_with(&state.root) {
         return Err("projeto fora da raiz de projetos".to_string());
     }
     if !canonical.join("webuild.toml").is_file() {
@@ -589,21 +1172,35 @@ fn path_str(path: &Path) -> String {
     webuild_core::util::display_path(path)
 }
 
+// ---------------------------------------------------------------------------
+// HTTP: envio, leitura e assets
+// ---------------------------------------------------------------------------
+
+fn send_asset(stream: &mut TcpStream, content: &str, content_type: &str) {
+    send(
+        stream,
+        200,
+        "OK",
+        &format!("{}; charset=utf-8", content_type),
+        content.as_bytes(),
+    );
+}
+
 fn respond_json(stream: &mut TcpStream, status: u16, body: &Json) -> Result<(), String> {
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
+        403 => "Forbidden",
         404 => "Not Found",
         409 => "Conflict",
         _ => "OK",
     };
-    let rendered = body.render();
     send(
         stream,
         status,
         reason,
         "application/json; charset=utf-8",
-        rendered.as_bytes(),
+        body.render().as_bytes(),
     );
     Ok(())
 }
@@ -618,6 +1215,31 @@ fn send(stream: &mut TcpStream, status: u16, reason: &str, content_type: &str, b
     );
     let _ = stream.write_all(header.as_bytes());
     let _ = stream.write_all(body);
+    let _ = stream.flush();
+}
+
+fn stream_sse(stream: &mut TcpStream, rx: Receiver<Json>, final_event: Option<Json>) {
+    let header = "HTTP/1.1 200 OK\r\n\
+Content-Type: text/event-stream; charset=utf-8\r\n\
+Cache-Control: no-cache\r\n\
+Connection: keep-alive\r\n\
+X-Accel-Buffering: no\r\n\
+Access-Control-Allow-Origin: *\r\n\r\n";
+    if stream.write_all(header.as_bytes()).is_err() {
+        return;
+    }
+    let _ = stream.flush();
+    for event in rx {
+        let payload = format!("data: {}\n\n", event.render());
+        if stream.write_all(payload.as_bytes()).is_err() {
+            break;
+        }
+        let _ = stream.flush();
+    }
+    if let Some(event) = final_event {
+        let payload = format!("data: {}\n\n", event.render());
+        let _ = stream.write_all(payload.as_bytes());
+    }
     let _ = stream.flush();
 }
 
@@ -679,6 +1301,7 @@ fn read_request(stream: &mut TcpStream) -> Option<Request> {
         method,
         path,
         query: parse_query(&query_text),
+        headers,
         body,
     })
 }

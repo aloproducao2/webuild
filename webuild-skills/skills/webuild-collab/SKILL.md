@@ -55,3 +55,10 @@ errada, mude a spec com aprovação. O dono decide produto, não sintaxe.
 - Explique o que faltou de forma acionável (ex.: "falta o teste que reproduz o botão sem som").
 - Mudança em área sensível (ex.: chamada de vídeo) exige teste manual do dono antes do merge.
 - Se não entendeu a spec, pergunte antes de implementar.
+
+## Sala ao vivo e link público
+
+Para colaboração em tempo real (conversa, acompanhar o gate e opinar durante a construção), use o hub
+do webuild: o anfitrião cria uma sala com link público temporário (túnel Cloudflare) e os convidados
+participam pelo navegador. O detalhamento está na skill `webuild-hub`. Lembre: visitantes **não** têm
+acesso a chaves, arquivos ou configurações — só à sala.

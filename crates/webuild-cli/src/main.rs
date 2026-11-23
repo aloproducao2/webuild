@@ -1,7 +1,13 @@
 //! webuild — CLI e interface local.
 
 mod agent;
+mod engine;
+mod http;
+mod providers;
+mod rooms;
 mod server;
+mod settings;
+mod tunnel;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

@@ -1,13 +1,13 @@
 # webuild
 
-**Estúdio de apps com TDD.** Uma pessoa descreve o problema, a IA constrói com testes, e o mundo melhora
-o app — só sobe o que passa no gate.
+**Estúdio de apps com TDD.** Uma pessoa descreve o problema, a IA constrói com testes, e o mundo
+melhora o app — só sobe o que passa no gate.
 
-> Status: **v0.1 — fundação funcionando**. CLI + gate local com prova do vermelho + interface web local
-> + repositório de skills portáveis + kit de broadcast. O hub colaborativo (propostas, fila de merge,
-> revisores) é o próximo passo.
+> Status: **v0.2 — fundação + motores + colaboração**. CLI, gate com prova do vermelho, interface web
+> local, motores por API (DeepSeek, OpenRouter, Claude), agente CLI, hub de salas colaborativas e link
+> público temporário via túnel Cloudflare. O merge colaborativo por propostas é o próximo passo.
 
-![interface do webuild](docs/ui.png)
+![Interface do webuild](docs/ui.png)
 
 ## O que já funciona
 
@@ -17,16 +17,20 @@ o app — só sobe o que passa no gate.
 | `webuild gate` — G1 testes, G2 spec × testes, G3 prova do vermelho | ✅ |
 | `webuild explain` — mapa do projeto | ✅ |
 | `webuild ui` — interface local (chat + arquivos + gate) | ✅ |
-| `webuild-skills/` — 7 skills portáveis + prompt único | ✅ |
+| Motores por API: **DeepSeek**, **OpenRouter**, **Claude (Anthropic)** com loop de ferramentas | ✅ |
+| Agente CLI local (Claude Code/Codex/...) via comando configurável | ✅ |
+| Hub colaborativo: salas, chat, gate compartilhado | ✅ |
+| Link público temporário por **túnel Cloudflare** | ✅ |
+| Acesso externo restrito (visitante só vê sala e hub) | ✅ |
+| `webuild-skills/` — 9 skills portáveis + prompt único | ✅ |
 | `kits/broadcast/` — arquitetura de estúdio de live | ✅ documentado |
-| Agente externo por CLI (BYO-AI) na interface | ✅ configurável |
-| Hub colaborativo (propostas, revisores, fila) | ⏳ próximo |
+| Hub remoto com propostas/fila de merge | ⏳ próximo |
 | Android / Tauri / release assinada | ⏳ próximo |
 
 ## Começar
 
 ```sh
-# build (Rust 1.75+; sem dependências externas)
+# build (Rust 1.75+; sem dependências externas; usa curl do sistema para HTTP)
 cargo build --release
 
 # criar um app
@@ -53,39 +57,74 @@ A interface abre em `http://127.0.0.1:4317` (use `--port` se ocupado).
 – G4–G7                — deriva, revisão independente, segurança e humano (no hub)
 ```
 
-A prova do vermelho é o que impede teste de fachada: o gate copia os testes novos para uma worktree do
-commit anterior e roda. Se passarem sem a implementação, a proposta é reprovada.
+A prova do vermelho impede teste de fachada: o gate copia os testes novos para uma worktree do commit
+anterior e roda. Se passarem sem a implementação, a proposta é reprovada.
 
-```text
-$ webuild gate
-✗ Prova do vermelho — FALHOU
-   os 1 teste(s) novo(s) passam mesmo sem a implementação — eles não provam a mudança.
-```
+## Motores de IA
+
+Configuração em **⚙ → Motores de IA**. A chave fica só neste computador
+(`~/.webuild/settings.json`), nunca é devolvida pela API (só mascarada) e vai apenas para o próprio
+provedor.
+
+| Motor | Tipo | Padrão |
+|---|---|---|
+| DeepSeek | API OpenAI-compatível | `https://api.deepseek.com`, `deepseek-chat` |
+| OpenRouter | API OpenAI-compatível | `https://openrouter.ai/api/v1` |
+| Claude (Anthropic) | API Messages | `https://api.anthropic.com`, `claude-sonnet-4-5` |
+| Claude Code / CLI | processo local | `claude -p "{prompt}"` (ou outro) |
+
+O motor por API roda um **loop de ferramentas** dentro do projeto: listar arquivos, ler, escrever e
+rodar o gate. O comportamento é o mesmo do método: spec com ID, teste primeiro com `@spec:`, implementação,
+gate. O stream de progresso aparece no chat (passo, ferramenta usada, resultado do gate).
+
+![Motores de IA](docs/ui-engines.png)
+
+Sem chave configurada, a interface continua funcionando em **modo manual**: gera o prompt completo para
+você colar no seu agente, e depois você roda o gate.
+
+## Colaboração e link público
+
+O botão **Compartilhar** cria uma **sala pública temporária** e um túnel Cloudflare sob demanda:
+
+1. A sala mostra projeto, resumo, IDs de spec, mensagens e o status do gate.
+2. Quem receber o link entra pelo navegador, escolhe um nome e conversa.
+3. O anfitrião vê as mensagens na interface, pode levar o contexto da sala para o motor e rodar o gate.
+4. Ao clicar **Encerrar link**, o túnel é derrubado — o link deixa de existir.
+
+![Compartilhar](docs/ui-share.png)
+
+**Segurança do acesso externo:** visitantes do túnel só acessam `/room/<id>`, `/hub` e as rotas da
+sala. Configurações, chaves, projetos, arquivos, gate e agentes respondem `403` para quem vem de fora.
+O servidor detecta o acesso externo por IP, cabeçalhos de proxy e `Host`.
+
+![Sala colaborativa](docs/ui-room.png)
+
+Requisito: [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+no PATH ou em `~/.webuild/bin/`. Sem ele, a interface avisa e o resto continua funcionando.
 
 ## Interface
 
 A interface é um harness local (HTML/CSS/JS embutidos, servidos pelo binário Rust):
 
-- **chat** com o agente (se houver CLI configurada) ou **prompt copiável** para colar na sua IA;
+- **chat** com o motor ativo, com streaming de passos e ferramentas;
 - **arquivos** e **specs** do projeto;
 - **gate ao vivo**, com detalhe de cada porta;
-- **criar app** em um formulário (nome + problema);
-- **configurações** para comando do agente (ex.: `claude -p "{prompt}"`).
-
-Sem agente configurado, o modo manual mostra o prompt completo com o contexto do projeto — a sua IA
-trabalha na pasta e você roda o gate.
+- **criar app** em formulário (nome + problema);
+- **motores** (API/CLI), **compartilhar** (sala + túnel) e **diagnóstico**.
 
 ## Skills portáveis (`webuild-skills/`)
 
-Um repositório de habilidades para copiar e colar nas IAs:
+Habilidades para copiar e colar nas IAs:
 
 - `webuild-builder` — criar e evoluir apps pelo método;
 - `webuild-gate` — rodar e interpretar o gate;
 - `webuild-broadcast` — arquitetura de live local-first;
+- `webuild-engines` — configurar e usar motores por API/CLI;
+- `webuild-hub` — salas colaborativas e link público com túnel;
 - `webuild-skill-authoring` — criar skills baratas e testáveis;
 - `webuild-release` / `webuild-public-mirror` — publicar sem vazar;
 - `webuild-collab` — contribuir em projeto coletivo;
-- `prompts/webuild-prompt-unico.md` — tudo em um prompt para IAs sem suporte a skills.
+- `prompts/webuild-prompt-unico.md` — tudo em um prompt para IAs sem skills.
 
 Instalação em `webuild-skills/INSTALL.md`.
 
@@ -93,7 +132,6 @@ Instalação em `webuild-skills/INSTALL.md`.
 
 `kits/broadcast/` traz a arquitetura herdada do CastDeck: estrela P2P sem SFU, compositor, mesa
 PVW/PGM, saída RTMP/SRT, TURN e túnel, retorno de convidado, legenda em worker separado, e2e e armadilhas.
-É a base para apps de áudio/vídeo/live do webuild.
 
 ## Estrutura do repositório
 
@@ -101,22 +139,31 @@ PVW/PGM, saída RTMP/SRT, TURN e túnel, retorno de convidado, legenda em worker
 crates/
   webuild-core/   manifesto, scaffold, specs, testes, JSON, relatórios
   webuild-gate/   testes, cobertura de spec, prova do vermelho
-  webuild-cli/    CLI + servidor local + interface (ui/)
+  webuild-cli/    CLI + servidor + interface (ui/)
+                  ├── agent.rs      agente CLI local
+                  ├── engine.rs     loop de ferramentas (motores por API)
+                  ├── providers.rs  OpenAI-compatível e Anthropic
+                  ├── http.rs       transporte HTTP via curl
+                  ├── settings.rs   motores e chaves locais
+                  ├── rooms.rs      salas colaborativas
+                  └── tunnel.rs     cloudflared / link público
 kits/broadcast/   arquitetura pronta de estúdio de live
 examples/demo-app/ projeto de exemplo com gate passando
 webuild-skills/   skills portáveis para IAs
+scripts/          mock provider e captura de telas
 PLANO.md          plano de produto e arquitetura (v0.2)
 ```
 
 ## Desenvolvimento
 
 ```sh
-cargo test              # testes do workspace
+cargo test              # testes do workspace (core, gate, http, providers, engine, rooms, túnel)
 cargo build             # binário em target/debug/webuild
 webuild gate --dir examples/demo-app
+node scripts/mock-provider.mjs 4331   # provedor OpenAI fake para testar o motor sem chave
 ```
 
-Sem dependências externas: o build é rápido e funciona offline.
+Sem dependências externas no Rust: o build é rápido e funciona offline (HTTP usa `curl` do sistema).
 
 ## Licença
 

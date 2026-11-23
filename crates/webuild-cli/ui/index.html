@@ -22,9 +22,11 @@
       </select>
     </div>
     <div class="top-actions">
+      <select id="engineSelect" class="engine-select" title="Motor de IA ativo"></select>
+      <button id="btnShare" class="btn ghost" title="Compartilhar sala colaborativa via túnel">Compartilhar</button>
       <button id="btnNew" class="btn ghost" title="Criar um app do zero">+ Novo app</button>
       <button id="btnGate" class="btn primary" disabled title="Rodar o gate TDD">Rodar gate</button>
-      <button id="btnSettings" class="icon-btn" title="Configurações">⚙</button>
+      <button id="btnSettings" class="icon-btn" title="Motores e configurações">⚙</button>
     </div>
   </header>
 
@@ -108,24 +110,39 @@
   </div>
 </div>
 
-<!-- configurações -->
+<!-- motores / configurações -->
 <div id="modalSettings" class="modal hidden">
-  <div class="modal-box">
-    <div class="modal-head"><h2>Configurações</h2><button class="icon-btn" data-close="modalSettings">✕</button></div>
-    <p class="modal-sub">A interface fala com agentes de IA externos (BYO-AI). Sem CLI de agente, use o modo manual: copie o prompt e cole na sua IA.</p>
-    <label class="field">Comando do agente
-      <input id="agentCommand" class="input mono" placeholder='claude -p "{prompt}"' autocomplete="off" spellcheck="false">
-    </label>
-    <div class="row">
-      <button id="btnDetect" class="btn ghost">Detectar agentes instalados</button>
-      <span id="detectResult" class="hint"></span>
-    </div>
-    <label class="field">Raiz de projetos
-      <input id="rootPath" class="input mono" readonly>
-    </label>
+  <div class="modal-box wide">
+    <div class="modal-head"><h2>Motores de IA</h2><button class="icon-btn" data-close="modalSettings">✕</button></div>
+    <p class="modal-sub">Configure os motores por API (DeepSeek, OpenRouter, Claude) ou o agente CLI local. As chaves ficam só neste computador e nunca são enviadas a terceiros além do próprio motor.</p>
+    <div id="engineList" class="engine-list"></div>
+    <details class="settings-extra">
+      <summary>Diagnóstico e pasta de projetos</summary>
+      <div class="row">
+        <button id="btnDetect" class="btn ghost">Detectar agentes CLI</button>
+        <span id="detectResult" class="hint"></span>
+      </div>
+      <label class="field">Raiz de projetos
+        <input id="rootPath" class="input mono" readonly>
+      </label>
+    </details>
     <div class="modal-actions">
       <button class="btn ghost" data-close="modalSettings">Fechar</button>
-      <button id="btnSaveSettings" class="btn primary">Salvar</button>
+      <button id="btnSaveSettings" class="btn primary">Salvar motores</button>
+    </div>
+  </div>
+</div>
+
+<!-- compartilhar / hub -->
+<div id="modalShare" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-head"><h2>Compartilhar e colaborar</h2><button class="icon-btn" data-close="modalShare">✕</button></div>
+    <p class="modal-sub">Cria uma sala pública temporária usando um túnel Cloudflare. Só a sala e o hub ficam visíveis: configurações, chaves, arquivos e gate continuam bloqueados para visitantes.</p>
+    <div id="shareBody" class="share-body"></div>
+    <div class="modal-actions">
+      <button id="btnShareStart" class="btn primary">Criar link público</button>
+      <button id="btnShareStop" class="btn ghost hidden">Encerrar link</button>
+      <button class="btn ghost" data-close="modalShare">Fechar</button>
     </div>
   </div>
 </div>
