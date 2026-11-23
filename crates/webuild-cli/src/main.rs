@@ -1,0 +1,315 @@
+//! webuild — CLI e interface local.
+
+mod agent;
+mod server;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use webuild_core::manifest::Manifest;
+use webuild_core::util::run_command;
+use webuild_core::{project, template, Error, Result};
+
+const HELP: &str = r#"webuild — estúdio de apps com TDD
+
+Uso:
+  webuild new <pasta> [--name "Nome"] [--summary "Resumo"] [--license MIT] [--no-git]
+  webuild test  [--dir <pasta>]
+  webuild gate  [--dir <pasta>] [--fast] [--json]
+  webuild explain [--dir <pasta>]
+  webuild ui    [--root <pasta>] [--port 4317] [--no-open]
+  webuild help | version
+
+Exemplos:
+  webuild new meu-app
+  webuild ui --root D:\WE-BUILD
+  webuild gate --dir D:\WE-BUILD\meu-app
+
+Um projeto webuild tem: webuild.toml, spec/ (IDs), tests/ (com @spec) e docs.
+O gate local roda os testes, confere a cobertura de spec e prova o vermelho.
+"#;
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("webuild: {}", e.message);
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        print!("{}", HELP);
+        return Ok(());
+    }
+    let command = args.remove(0);
+    match command.as_str() {
+        "new" | "init" => cmd_new(args),
+        "test" => cmd_test(args),
+        "gate" => cmd_gate(args),
+        "explain" => cmd_explain(args),
+        "ui" | "serve" => cmd_ui(args),
+        "help" | "--help" | "-h" => {
+            print!("{}", HELP);
+            Ok(())
+        }
+        "version" | "--version" | "-V" => {
+            println!("webuild {}", webuild_core::VERSION);
+            Ok(())
+        }
+        other => Err(Error::new(format!(
+            "comando desconhecido: `{}`. Rode `webuild help`.",
+            other
+        ))),
+    }
+}
+
+struct Parsed {
+    positional: Vec<String>,
+    values: HashMap<String, String>,
+    flags: Vec<String>,
+}
+
+const VALUE_FLAGS: &[&str] = &[
+    "--name",
+    "--summary",
+    "--license",
+    "--dir",
+    "--port",
+    "--root",
+    "--command",
+];
+
+fn parse_args(args: Vec<String>) -> Parsed {
+    let mut parsed = Parsed {
+        positional: Vec::new(),
+        values: HashMap::new(),
+        flags: Vec::new(),
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if let Some(rest) = arg.strip_prefix("--") {
+            if let Some((key, value)) = rest.split_once('=') {
+                parsed.values.insert(key.to_string(), value.to_string());
+            } else if VALUE_FLAGS.contains(&arg.as_str()) && i + 1 < args.len() {
+                parsed.values.insert(rest.to_string(), args[i + 1].clone());
+                i += 1;
+            } else {
+                parsed.flags.push(rest.to_string());
+            }
+        } else {
+            parsed.positional.push(arg.clone());
+        }
+        i += 1;
+    }
+    parsed
+}
+
+impl Parsed {
+    fn value(&self, name: &str) -> Option<&str> {
+        self.values.get(name).map(|s| s.as_str())
+    }
+
+    fn flag(&self, name: &str) -> bool {
+        self.flags.iter().any(|f| f == name)
+    }
+}
+
+fn resolve_root(parsed: &Parsed) -> Result<PathBuf> {
+    let start = match parsed.value("dir") {
+        Some(dir) => PathBuf::from(dir),
+        None => std::env::current_dir().map_err(|e| Error::new(e.to_string()))?,
+    };
+    project::find_root(&start)
+}
+
+fn cmd_new(args: Vec<String>) -> Result<()> {
+    let parsed = parse_args(args);
+    let path = parsed
+        .positional
+        .first()
+        .ok_or_else(|| Error::new("informe a pasta do projeto. Ex.: webuild new meu-app"))?;
+    let target = PathBuf::from(path);
+    let name = parsed
+        .value("name")
+        .map(|s| s.to_string())
+        .or_else(|| {
+            target
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|s| s.to_string())
+        })
+        .unwrap_or_else(|| "meu-app".to_string());
+    let summary = parsed
+        .value("summary")
+        .unwrap_or("Um app criado com webuild.")
+        .to_string();
+    let license = parsed.value("license").unwrap_or("MIT").to_string();
+
+    if target.exists() {
+        let has_content = std::fs::read_dir(&target)
+            .map(|mut dir| dir.next().is_some())
+            .unwrap_or(true);
+        if has_content {
+            return Err(Error::new(format!(
+                "a pasta `{}` já existe e não está vazia",
+                target.display()
+            )));
+        }
+    }
+    std::fs::create_dir_all(&target)?;
+    let created = template::scaffold(&target, &name, &summary, &license)?;
+
+    if !parsed.flag("no-git") {
+        match project::init_git(&target) {
+            Ok(_) => println!("git: commit inicial criado (necessário para a prova do vermelho)."),
+            Err(e) => eprintln!(
+                "aviso: git não configurado ({}).\n       rode `git init` e um commit para usar a prova do vermelho.",
+                e.message
+            ),
+        }
+    }
+
+    println!("\nProjeto `{}` criado em {}", name, target.display());
+    println!("{} arquivo(s) criado(s).\n", created.len());
+    println!("Próximos passos:");
+    println!("  cd {}", target.display());
+    println!("  cargo test");
+    println!("  webuild gate");
+    Ok(())
+}
+
+fn cmd_test(args: Vec<String>) -> Result<()> {
+    let parsed = parse_args(args);
+    let root = resolve_root(&parsed)?;
+    let manifest = Manifest::load(&root)?;
+    println!("rodando: {}", manifest.gate.test_default);
+    let result = run_command(
+        &manifest.gate.test_default,
+        &root,
+        Duration::from_secs(900),
+    )?;
+    if !result.stdout.is_empty() {
+        print!("{}", result.stdout);
+    }
+    if !result.stderr.is_empty() {
+        eprint!("{}", result.stderr);
+    }
+    println!("\n({} ms)", result.duration_ms);
+    if !result.success {
+        std::process::exit(result.code.unwrap_or(1));
+    }
+    Ok(())
+}
+
+fn cmd_gate(args: Vec<String>) -> Result<()> {
+    let parsed = parse_args(args);
+    let root = resolve_root(&parsed)?;
+    let report = webuild_gate::run(
+        &root,
+        &webuild_gate::GateOptions {
+            fast: parsed.flag("fast"),
+        },
+    )?;
+    if parsed.flag("json") {
+        println!("{}", report.to_json().render());
+    } else {
+        print!("{}", report.to_human());
+    }
+    if !report.passed {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+fn cmd_explain(args: Vec<String>) -> Result<()> {
+    let parsed = parse_args(args);
+    let root = resolve_root(&parsed)?;
+    let manifest = Manifest::load(&root)?;
+    println!("Projeto: {} — {}", manifest.project.name, manifest.project.summary);
+    println!("Raiz: {}", root.display());
+    println!(
+        "Licença: {} · Visibilidade: {}",
+        manifest.project.license, manifest.project.visibility
+    );
+    if let Some(kit) = &manifest.kit {
+        println!("Kit: {} v{}", kit.name, kit.version);
+    }
+    println!(
+        "Gate: perfil {} · comando `{}` · red-proof: {} · IDs obrigatórios: {}",
+        manifest.gate.profile,
+        manifest.gate.test_default,
+        if manifest.gate.red_proof { "sim" } else { "não" },
+        if manifest.gate.require_spec_ids { "sim" } else { "não" }
+    );
+    if !manifest.gate.matrix.is_empty() {
+        println!("Plataformas: {}", manifest.gate.matrix.join(", "));
+    }
+    println!();
+
+    match webuild_core::scan::index(&root, &manifest) {
+        Ok(index) => {
+            println!("Specs ({} ID(s)):", index.ids.len());
+            for (id, files) in &index.ids {
+                println!("  {} — {}", id, files.join(", "));
+            }
+            if index.ids.is_empty() {
+                println!("  (nenhum ID encontrado)");
+            }
+            println!("\nTestes ({} arquivo(s)):", index.tests.len());
+            for test in &index.tests {
+                let refs = if test.refs.is_empty() {
+                    "(sem @spec)".to_string()
+                } else {
+                    test.refs.join(", ")
+                };
+                println!("  {} → {}", test.file, refs);
+            }
+            if index.tests.is_empty() {
+                println!("  (nenhum arquivo de teste encontrado)");
+            }
+        }
+        Err(e) => println!("Specs: não consegui ler ({})", e.message),
+    }
+
+    println!("\nArquivos (até 40):");
+    for file in webuild_core::scan::list_project_files(&root)
+        .into_iter()
+        .take(40)
+    {
+        println!("  {}", file);
+    }
+
+    println!("\nDocumentos de funcionamento:");
+    for (name, label) in [
+        ("COMO-FUNCIONA.md", "mapa do projeto"),
+        ("INVARIANTES.md", "invariantes"),
+        ("ARMADILHAS.md", "armadilhas"),
+        ("AGENTS.md", "instruções para IA"),
+    ] {
+        let ok = root.join(name).is_file();
+        println!("  {} {} ({})", if ok { "✓" } else { "✗" }, name, label);
+    }
+    Ok(())
+}
+
+fn cmd_ui(args: Vec<String>) -> Result<()> {
+    let parsed = parse_args(args);
+    let root = match parsed.value("root") {
+        Some(root) => PathBuf::from(root),
+        None => std::env::current_dir().map_err(|e| Error::new(e.to_string()))?,
+    };
+    let port: u16 = match parsed.value("port") {
+        Some(text) => text
+            .parse()
+            .map_err(|_| Error::new(format!("porta inválida: {}", text)))?,
+        None => 4317,
+    };
+    server::serve(server::ServerConfig {
+        root,
+        port,
+        open_browser: !parsed.flag("no-open"),
+    })
+}

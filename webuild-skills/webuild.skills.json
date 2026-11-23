@@ -1,0 +1,55 @@
+{
+  "name": "webuild-skills",
+  "version": "0.1.0",
+  "description": "Habilidades portáveis do método webuild: spec, teste, gate TDD, broadcast, skills, release e colaboração.",
+  "license": "MIT",
+  "updated": "2026-11-23",
+  "requires": {
+    "webuild_cli": ">=0.1.0",
+    "git": ">=2.30"
+  },
+  "skills": [
+    {
+      "name": "webuild-builder",
+      "version": "0.1.0",
+      "file": "skills/webuild-builder/SKILL.md",
+      "description": "Cria e evolui apps com spec, teste antes do código e gate TDD."
+    },
+    {
+      "name": "webuild-gate",
+      "version": "0.1.0",
+      "file": "skills/webuild-gate/SKILL.md",
+      "description": "Roda e interpreta o gate local: testes, cobertura de spec e prova do vermelho."
+    },
+    {
+      "name": "webuild-broadcast",
+      "version": "0.1.0",
+      "file": "skills/webuild-broadcast/SKILL.md",
+      "description": "Arquitetura de estúdio de live local-first: WebRTC P2P, compositor, mesa, RTMP, TURN e túnel."
+    },
+    {
+      "name": "webuild-skill-authoring",
+      "version": "0.1.0",
+      "file": "skills/webuild-skill-authoring/SKILL.md",
+      "description": "Cria skills baratas, curtas e testáveis, e as organiza em pacotes por vertical."
+    },
+    {
+      "name": "webuild-release",
+      "version": "0.1.0",
+      "file": "skills/webuild-release/SKILL.md",
+      "description": "Procedimento de validar, compilar, publicar e conferir uma versão."
+    },
+    {
+      "name": "webuild-public-mirror",
+      "version": "0.1.0",
+      "file": "skills/webuild-public-mirror/SKILL.md",
+      "description": "Espelho público por allowlist, com sanitização de segredos e verificação anônima."
+    },
+    {
+      "name": "webuild-collab",
+      "version": "0.1.0",
+      "file": "skills/webuild-collab/SKILL.md",
+      "description": "Como contribuir em projeto coletivo: tarefas com claim, propostas pequenas e revisão independente."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+[package]
+name = "webuild-cli"
+description = "CLI e interface local do webuild"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "webuild"
+path = "src/main.rs"
+
+[dependencies]
+webuild-core = { path = "../webuild-core" }
+webuild-gate = { path = "../webuild-gate" }

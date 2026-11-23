@@ -1,0 +1,18 @@
+# Rust
+/target
+**/target
+
+# webuild
+.webuild/
+tmp/
+*.log
+
+# Editores
+.vscode/
+.idea/
+*.swp
+
+# SO
+Thumbs.db
+.DS_Store
+.tmp-*/

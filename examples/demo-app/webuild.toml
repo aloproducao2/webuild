@@ -1,0 +1,35 @@
+# webuild — configuração do projeto
+# O padrão funciona. Edite só se souber o que está fazendo.
+
+[project]
+name = "Demo App"
+summary = "Um app de demonstração do fluxo TDD do webuild."
+license = "MIT"
+visibility = "public"
+languages = ["rust"]
+
+[gate]
+profile = "strict"
+matrix = ["windows-x64"]
+spec = "spec"
+manual = []
+
+[gate.test]
+default = "cargo test --quiet"
+
+[gate.tdd]
+red_proof = true
+mutation = "changed-files"
+require_spec_ids = true
+
+[gate.review]
+reviewers = 2
+model_class = "cheap"
+human_owner = true
+
+[skills]
+lock = "skills.lock"
+
+[launcher]
+kind = "tauri"
+targets = ["desktop", "web"]

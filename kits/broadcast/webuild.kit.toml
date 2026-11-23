@@ -1,0 +1,29 @@
+# Metadados do BroadcastKit (não é um webuild.toml de projeto).
+# Use este arquivo como referência para preencher o manifesto do seu projeto.
+
+[kit]
+name = "broadcast"
+version = "1"
+license = "MIT"
+source = "https://github.com/aloproducao2/castdeck-local"
+source_license = "AGPL-3.0-only OR comercial"
+
+[project_defaults]
+languages = ["javascript", "typescript", "rust", "java"]
+visibility = "public"
+matrix = ["windows-x64", "linux-x64", "macos-arm64", "android"]
+
+[gate]
+profile = "strict"
+manual = ["broadcast/chamada"]
+test_default = "npm test"
+test_e2e = "npm run test:e2e"
+
+[skills]
+expected = [
+  "broadcast/contexto",
+  "broadcast/webrtc",
+  "broadcast/operacao",
+  "broadcast/distribuicao",
+  "broadcast/conteudo",
+]

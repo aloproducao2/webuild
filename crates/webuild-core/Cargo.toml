@@ -1,0 +1,8 @@
+[package]
+name = "webuild-core"
+description = "Núcleo do webuild: manifesto, scaffold, spec, testes e relatórios"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

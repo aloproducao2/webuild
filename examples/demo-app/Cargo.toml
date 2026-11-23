@@ -1,0 +1,11 @@
+[package]
+name = "demo_app"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Um app de demonstração do fluxo TDD do webuild."
+
+# Projeto independente: não herda o workspace de quem o contém.
+[workspace]
+
+[dependencies]

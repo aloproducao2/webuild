@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>webuild — estúdio de apps</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">◈</div>
+      <div class="brand-text">
+        <span class="brand-name">webuild</span>
+        <span class="brand-tag">estúdio de apps</span>
+      </div>
+    </div>
+    <div class="top-center">
+      <select id="projectSelect" class="project-select" title="Projeto atual">
+        <option value="">— sem projeto —</option>
+      </select>
+    </div>
+    <div class="top-actions">
+      <button id="btnNew" class="btn ghost" title="Criar um app do zero">+ Novo app</button>
+      <button id="btnGate" class="btn primary" disabled title="Rodar o gate TDD">Rodar gate</button>
+      <button id="btnSettings" class="icon-btn" title="Configurações">⚙</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="side-section">
+        <div class="side-title">Projetos <span id="projectCount" class="pill">0</span></div>
+        <div id="projectList" class="project-list">
+          <div class="empty-mini">carregando…</div>
+        </div>
+      </div>
+      <div class="side-section grow">
+        <div class="side-title">Arquivos</div>
+        <div id="fileTree" class="file-tree">
+          <div class="empty-mini">selecione um projeto</div>
+        </div>
+      </div>
+      <div class="side-section">
+        <div class="side-title">Specs</div>
+        <div id="specList" class="spec-list">
+          <div class="empty-mini">—</div>
+        </div>
+      </div>
+      <div class="sidebar-foot">
+        <span class="dot" id="serverDot"></span>
+        <span id="serverInfo">conectando…</span>
+      </div>
+    </aside>
+
+    <section class="chat">
+      <div class="chat-head">
+        <div class="chat-head-text">
+          <h1 id="chatTitle">Vamos construir</h1>
+          <p id="chatSub">Descreva o app que você quer criar.</p>
+        </div>
+        <div class="chat-meta" id="chatMeta"></div>
+      </div>
+      <div id="messages" class="messages"></div>
+      <div class="composer">
+        <textarea id="input" rows="3" placeholder="Ex.: quero um app que organiza minhas ideias de vídeo em um quadro com colunas..."></textarea>
+        <div class="composer-bar">
+          <span class="hint" id="agentHint">modo manual — sem agente conectado</span>
+          <button id="btnSend" class="btn primary">Enviar</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector">
+      <div class="tabs">
+        <button class="tab active" data-tab="gate">Gate</button>
+        <button class="tab" data-tab="info">Projeto</button>
+      </div>
+      <div id="panel-gate" class="panel">
+        <div class="gate-status" id="gateStatus">Nenhum gate rodado ainda.</div>
+        <div id="gateStages" class="gate-stages"></div>
+      </div>
+      <div id="panel-info" class="panel hidden">
+        <div id="projectInfo" class="info-grid">
+          <div class="empty-mini">selecione um projeto</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- novo app -->
+<div id="modalNew" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-head"><h2>Novo app</h2><button class="icon-btn" data-close="modalNew">✕</button></div>
+    <p class="modal-sub">Escolha um nome e descreva o problema. O webuild cria a estrutura, a spec e os testes.</p>
+    <label class="field">Nome do app
+      <input id="newName" class="input" placeholder="meu-app" autocomplete="off">
+    </label>
+    <label class="field">O que ele resolve?
+      <textarea id="newSummary" class="input" rows="3" placeholder="Ex.: organizar minhas ideias de vídeos em um quadro simples."></textarea>
+    </label>
+    <div class="modal-actions">
+      <button class="btn ghost" data-close="modalNew">Cancelar</button>
+      <button id="btnCreate" class="btn primary">Criar app</button>
+    </div>
+  </div>
+</div>
+
+<!-- configurações -->
+<div id="modalSettings" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-head"><h2>Configurações</h2><button class="icon-btn" data-close="modalSettings">✕</button></div>
+    <p class="modal-sub">A interface fala com agentes de IA externos (BYO-AI). Sem CLI de agente, use o modo manual: copie o prompt e cole na sua IA.</p>
+    <label class="field">Comando do agente
+      <input id="agentCommand" class="input mono" placeholder='claude -p "{prompt}"' autocomplete="off" spellcheck="false">
+    </label>
+    <div class="row">
+      <button id="btnDetect" class="btn ghost">Detectar agentes instalados</button>
+      <span id="detectResult" class="hint"></span>
+    </div>
+    <label class="field">Raiz de projetos
+      <input id="rootPath" class="input mono" readonly>
+    </label>
+    <div class="modal-actions">
+      <button class="btn ghost" data-close="modalSettings">Fechar</button>
+      <button id="btnSaveSettings" class="btn primary">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- prompt manual -->
+<div id="modalPrompt" class="modal hidden">
+  <div class="modal-box wide">
+    <div class="modal-head"><h2>Prompt para a sua IA</h2><button class="icon-btn" data-close="modalPrompt">✕</button></div>
+    <p class="modal-sub">Cole este prompt no seu agente (DeepSeek Harness, Claude Code, Codex...) com a pasta do projeto aberta. Depois volte e rode o gate.</p>
+    <textarea id="promptText" class="input mono" rows="14" readonly></textarea>
+    <div class="modal-actions">
+      <button class="btn ghost" data-close="modalPrompt">Fechar</button>
+      <button id="btnCopyPrompt" class="btn primary">Copiar prompt</button>
+    </div>
+  </div>
+</div>
+
+<!-- arquivo -->
+<div id="modalFile" class="modal hidden">
+  <div class="modal-box wide">
+    <div class="modal-head"><h2 id="fileTitle">arquivo</h2><button class="icon-btn" data-close="modalFile">✕</button></div>
+    <pre id="fileContent" class="file-view mono"></pre>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/app.js"></script>
+</body>
+</html>
