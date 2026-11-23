@@ -1,19 +1,10 @@
 //! webuild — CLI e interface local.
 
-mod agent;
-mod engine;
-mod http;
-mod providers;
-mod rooms;
-mod server;
-mod settings;
-mod team;
-mod tunnel;
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use webuild_cli::server;
 use webuild_core::manifest::Manifest;
 use webuild_core::util::run_command;
 use webuild_core::{project, template, Error, Result};

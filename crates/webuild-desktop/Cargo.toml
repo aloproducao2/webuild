@@ -1,0 +1,15 @@
+[package]
+name = "webuild-desktop"
+description = "App desktop do webuild (janela nativa com WebView2)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "webuild-app"
+path = "src/main.rs"
+
+[dependencies]
+webuild-cli = { path = "../webuild-cli" }
+tao = "0.37"
+wry = "0.57"

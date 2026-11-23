@@ -2,6 +2,12 @@
 title webuild
 cd /d "%~dp0"
 
+rem Preferencia: app desktop (janela nativa com WebView2).
+if exist "dist\webuild-app.exe" (
+  start "" "dist\webuild-app.exe"
+  exit /b 0
+)
+
 if exist "dist\webuild.exe" (
   set "WEBUILD_EXE=dist\webuild.exe"
 ) else if exist "target\release\webuild.exe" (
@@ -10,7 +16,7 @@ if exist "dist\webuild.exe" (
   set "WEBUILD_EXE=target\debug\webuild.exe"
 ) else (
   echo.
-  echo webuild.exe nao encontrado.
+  echo webuild nao encontrado.
   echo Compile primeiro com: cargo build --release
   echo.
   pause

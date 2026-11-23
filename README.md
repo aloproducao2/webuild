@@ -3,10 +3,11 @@
 **Estúdio de apps com TDD.** Uma pessoa descreve o problema, a IA constrói com testes, e o mundo
 melhora o app — só sobe o que passa no gate.
 
-> Status: **v0.3 — fundação + motores + colaboração + equipe**. CLI, gate com prova do vermelho,
-> interface web local, motores por API (DeepSeek, OpenRouter, Claude), agente CLI, equipe de subagentes
-> por área com delegação e personalidade, hub de salas colaborativas e link público temporário via túnel
-> Cloudflare. O merge colaborativo por propostas é o próximo passo.
+> Status: **v0.4 — fundação + motores + colaboração + equipe + app desktop**. CLI, gate com prova do
+> vermelho, app desktop nativo (janela WebView2 com splash), interface web local, motores por API
+> (DeepSeek, OpenRouter, Claude), agente CLI, equipe de subagentes por área com delegação e
+> personalidade, hub de salas colaborativas e link público temporário via túnel Cloudflare.
+> O merge colaborativo por propostas é o próximo passo.
 
 ![Interface do webuild](docs/ui.png)
 
@@ -14,7 +15,8 @@ melhora o app — só sobe o que passa no gate.
 
 | Recurso | Estado |
 |---|---|
-| Executável Windows x64 estático (`dist\webuild.exe`) | ✅ |
+| **App desktop nativo** (`dist\webuild-app.exe`) — janela própria, splash e servidor embutido | ✅ |
+| Executável Windows x64 estático (`dist\webuild.exe`, CLI) | ✅ |
 | `webuild new` — cria projeto com spec, teste e docs | ✅ |
 | `webuild gate` — G1 testes, G2 spec × testes, G3 prova do vermelho | ✅ |
 | `webuild explain` — mapa do projeto | ✅ |
@@ -53,13 +55,26 @@ target/release/webuild ui --root .
 A interface abre em `http://127.0.0.1:4317` (use `--port` se ocupado).
 
 **No Windows, sem terminal:**
-- duplo clique em **`dist\webuild.exe`** → abre a interface no navegador (a janela do console fica
-  aberta enquanto o servidor roda; fechá-la encerra o webuild);
-- ou duplo clique em **`iniciar-webuild.bat`** → abre usando a pasta do repositório como raiz de projetos.
+- duplo clique em **`dist\webuild-app.exe`** → abre o **app desktop** (janela própria, com splash e
+  título "webuild — rodando"; o servidor embutido para quando você fecha a janela);
+- ou duplo clique em **`iniciar-webuild.bat`** → o mesmo app, usando a pasta do repositório como raiz
+  de projetos;
+- **`dist\webuild.exe`** continua sendo o CLI para terminal (`new`, `gate`, `ui`, ...).
 
 O `.exe` é **estático** (não depende de runtime VC++) e **não é assinado**: o SmartScreen pode pedir
 "Mais informações → Executar assim mesmo". Para o link público de colaboração, o `cloudflared` precisa
 estar no PATH ou em `%USERPROFILE%\.webuild\bin\`.
+
+## App desktop
+
+`dist\webuild-app.exe` é o programa de verdade: janela nativa (WebView2), splash "Preparando seu
+estúdio…", título "webuild — rodando" e o servidor embutido — sem console e sem abrir navegador.
+Ao fechar a janela, tudo encerra.
+
+![App desktop do webuild](docs/ui-desktop.png)
+
+Requisito: Windows 10/11 com o runtime **WebView2** (já vem com o Edge moderno). Se faltar, instale em
+<https://developer.microsoft.com/microsoft-edge/webview2/>.
 
 ## O gate em 30 segundos
 
@@ -181,6 +196,7 @@ PVW/PGM, saída RTMP/SRT, TURN e túnel, retorno de convidado, legenda em worker
 crates/
   webuild-core/   manifesto, scaffold, specs, testes, JSON, relatórios
   webuild-gate/   testes, cobertura de spec, prova do vermelho
+  webuild-desktop/ app nativo (janela + splash) que embute o servidor
   webuild-cli/    CLI + servidor + interface (ui/)
                   ├── agent.rs      agente CLI local
                   ├── engine.rs     loop de ferramentas (motores por API)

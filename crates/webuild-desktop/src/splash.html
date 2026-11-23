@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>webuild</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(900px 420px at 80% -10%, rgba(129, 140, 248, 0.16), transparent 60%),
+      radial-gradient(700px 380px at 10% 0%, rgba(94, 234, 212, 0.10), transparent 55%),
+      #090c11;
+    color: #e7eef7;
+    font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow: hidden;
+  }
+  .splash { display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; padding: 40px; }
+  .orb {
+    width: 84px; height: 84px;
+    display: grid; place-items: center;
+    border-radius: 24px;
+    font-size: 38px;
+    color: #06110f;
+    background: linear-gradient(135deg, #5eead4, #818cf8);
+    box-shadow: 0 24px 70px rgba(94, 234, 212, 0.22), 0 0 0 1px rgba(94, 234, 212, 0.22);
+    animation: float 3.2s ease-in-out infinite;
+  }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+  h1 { margin: 0; font-size: 30px; letter-spacing: -0.6px; }
+  .tag { color: #8fa0b5; font-size: 13px; margin-top: -8px; }
+  .ring {
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    border: 3px solid rgba(94, 234, 212, 0.18);
+    border-top-color: #5eead4;
+    animation: spin 0.9s linear infinite;
+    margin-top: 8px;
+  }
+  .ring.err { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #status { color: #c8d4e3; font-size: 13.5px; max-width: 640px; }
+  #hint { color: #5c6b7e; font-size: 11.5px; margin-top: 6px; }
+  .errbox { display: none; margin-top: 10px; max-width: 640px; padding: 14px 16px; border: 1px solid rgba(248,113,113,0.4); border-radius: 12px; background: rgba(248,113,113,0.08); color: #fecaca; text-align: left; font-size: 12.5px; white-space: pre-wrap; }
+  .errbox.show { display: block; }
+  .dots::after { content: ""; animation: dots 1.4s steps(4, end) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+</style>
+</head>
+<body>
+  <div class="splash">
+    <div class="orb">◈</div>
+    <h1>webuild</h1>
+    <div class="tag">estúdio de apps com TDD</div>
+    <div class="ring" id="spinner"></div>
+    <div id="status">Preparando seu estúdio<span class="dots"></span></div>
+    <div id="hint">A janela fica aberta enquanto o webuild roda. Feche-a para encerrar.</div>
+    <div class="errbox" id="errbox"></div>
+  </div>
+</body>
+</html>
