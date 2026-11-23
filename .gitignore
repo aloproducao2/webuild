@@ -6,6 +6,7 @@
 .webuild/
 tmp/
 *.log
+/dist/
 
 # Editores
 .vscode/
