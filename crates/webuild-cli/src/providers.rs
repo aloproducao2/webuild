@@ -7,6 +7,7 @@ use webuild_core::{Error, Result};
 
 use crate::http;
 use crate::settings::Engine;
+use crate::team;
 
 #[derive(Debug, Clone)]
 pub struct ToolCall {
@@ -16,8 +17,8 @@ pub struct ToolCall {
     pub arguments: String,
 }
 
-pub fn openai_tools() -> Json {
-    Json::Arr(vec![
+pub fn openai_tools(include_delegate: bool) -> Json {
+    let mut tools = vec![
         tool_openai(
             "list_files",
             "Lista os arquivos do projeto (caminhos relativos). Use para se localizar.",
@@ -64,7 +65,45 @@ pub fn openai_tools() -> Json {
                 ),
             ]),
         ),
-    ])
+    ];
+    if include_delegate {
+        tools.push(delegate_tool_openai());
+    }
+    Json::Arr(tools)
+}
+
+fn delegate_tool_openai() -> Json {
+    let ids: Vec<Json> = team::ids().iter().map(|id| Json::str(*id)).collect();
+    tool_openai(
+        "ask_specialist",
+        "Delega uma tarefa a um especialista da equipe do webuild (maestro, construtor, testador, critico, arquiteto, designer, streamer, narrador, guardiao). Use quando a tarefa for claramente da área dele.",
+        Json::obj(vec![
+            ("type", Json::str("object")),
+            (
+                "properties",
+                Json::obj(vec![
+                    (
+                        "specialist",
+                        Json::obj(vec![
+                            ("type", Json::str("string")),
+                            ("enum", Json::Arr(ids)),
+                        ]),
+                    ),
+                    (
+                        "task",
+                        Json::obj(vec![
+                            ("type", Json::str("string")),
+                            ("description", Json::str("tarefa completa, com arquivos, ID de spec e critério de pronto")),
+                        ]),
+                    ),
+                ]),
+            ),
+            (
+                "required",
+                Json::Arr(vec![Json::str("specialist"), Json::str("task")]),
+            ),
+        ]),
+    )
 }
 
 fn tool_openai(name: &str, description: &str, parameters: Json) -> Json {
@@ -81,8 +120,8 @@ fn tool_openai(name: &str, description: &str, parameters: Json) -> Json {
     ])
 }
 
-pub fn anthropic_tools() -> Json {
-    Json::Arr(vec![
+pub fn anthropic_tools(include_delegate: bool) -> Json {
+    let mut tools = vec![
         tool_anthropic(
             "list_files",
             "Lista os arquivos do projeto (caminhos relativos).",
@@ -126,7 +165,45 @@ pub fn anthropic_tools() -> Json {
                 ),
             ]),
         ),
-    ])
+    ];
+    if include_delegate {
+        tools.push(delegate_tool_anthropic());
+    }
+    Json::Arr(tools)
+}
+
+fn delegate_tool_anthropic() -> Json {
+    let ids: Vec<Json> = team::ids().iter().map(|id| Json::str(*id)).collect();
+    tool_anthropic(
+        "ask_specialist",
+        "Delega uma tarefa a um especialista da equipe do webuild. Use quando a tarefa for claramente da área dele.",
+        Json::obj(vec![
+            ("type", Json::str("object")),
+            (
+                "properties",
+                Json::obj(vec![
+                    (
+                        "specialist",
+                        Json::obj(vec![
+                            ("type", Json::str("string")),
+                            ("enum", Json::Arr(ids)),
+                        ]),
+                    ),
+                    (
+                        "task",
+                        Json::obj(vec![
+                            ("type", Json::str("string")),
+                            ("description", Json::str("tarefa completa, com arquivos, ID de spec e critério de pronto")),
+                        ]),
+                    ),
+                ]),
+            ),
+            (
+                "required",
+                Json::Arr(vec![Json::str("specialist"), Json::str("task")]),
+            ),
+        ]),
+    )
 }
 
 fn tool_anthropic(name: &str, description: &str, input_schema: Json) -> Json {

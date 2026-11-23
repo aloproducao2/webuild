@@ -9,6 +9,10 @@ const state = {
   engines: [],
   activeEngine: '',
   agents: [],
+  team: [],
+  specialistId: localStorage.getItem('webuild.specialist') || 'maestro',
+  fun: localStorage.getItem('webuild.fun') !== '0',
+  userName: localStorage.getItem('webuild.userName') || '',
   share: { active: false, room_id: null, room_url: null, tunnel_url: null, cloudflared: false },
   roomLastId: 0,
   roomTimer: null,
@@ -69,20 +73,113 @@ function activeEngine() {
     || null;
 }
 
+/* ---------------- equipe ---------------- */
+
+function currentSpecialist() {
+  return state.team.find((specialist) => specialist.id === state.specialistId)
+    || state.team[0]
+    || null;
+}
+
+async function loadTeam() {
+  try {
+    const data = await api('/api/team');
+    state.team = data.specialists || [];
+    if (!state.team.some((specialist) => specialist.id === state.specialistId)) {
+      state.specialistId = data.default || (state.team[0] && state.team[0].id) || 'maestro';
+    }
+    renderTeamBar();
+    renderTeamCards();
+    updateComposerHint();
+  } catch (error) {
+    console.warn('equipe indisponível', error);
+  }
+}
+
+function renderTeamBar() {
+  const bar = $('#teamBar');
+  if (!bar) return;
+  const current = currentSpecialist();
+  bar.innerHTML = state.team.map((specialist) => `
+    <button class="team-chip${current && specialist.id === current.id ? ' active' : ''}"
+      data-specialist="${esc(specialist.id)}"
+      style="--team-color: ${esc(specialist.color)}"
+      title="${esc(specialist.name)} — ${esc(specialist.area)}: ${esc(specialist.tagline)}">
+      <span class="team-emoji">${specialist.emoji}</span>
+      <span class="team-name">${esc(specialist.name)}</span>
+    </button>`).join('')
+    + '<button class="team-chip team-more" id="btnTeamMore">✚ personalizar</button>';
+}
+
+function renderTeamCards() {
+  const box = $('#teamCards');
+  if (!box) return;
+  const current = currentSpecialist();
+  box.innerHTML = state.team.map((specialist) => `
+    <button class="team-card${current && specialist.id === current.id ? ' active' : ''}"
+      data-team-select="${esc(specialist.id)}"
+      style="--team-color: ${esc(specialist.color)}">
+      <div class="team-card-emoji">${specialist.emoji}</div>
+      <div class="team-card-name">${esc(specialist.name)}</div>
+      <div class="team-card-area">${esc(specialist.area)}</div>
+      <div class="team-card-tagline">${esc(specialist.tagline)}</div>
+      ${current && specialist.id === current.id ? '<div class="team-card-badge">no comando</div>' : ''}
+    </button>`).join('');
+}
+
+function selectSpecialist(id) {
+  if (!state.team.some((specialist) => specialist.id === id)) return;
+  state.specialistId = id;
+  localStorage.setItem('webuild.specialist', id);
+  renderTeamBar();
+  renderTeamCards();
+  updateComposerHint();
+  const specialist = currentSpecialist();
+  toast(`${specialist.emoji} ${specialist.name} assumiu.`);
+  if (state.current) resetChat();
+  renderChatMeta();
+}
+
+function updateComposerHint() {
+  const hint = $('#agentHint');
+  if (!hint) return;
+  const specialist = currentSpecialist();
+  const engine = activeEngine();
+  const team = specialist ? `${specialist.emoji} ${specialist.name}` : 'equipe';
+  if (!engine) {
+    hint.textContent = `${team} · nenhum motor configurado`;
+    return;
+  }
+  const ready = engine.ready ? 'pronto' : 'configurar';
+  hint.textContent = `${team} · ${engine.label} · ${ready}${engine.kind === 'cli' ? ' (CLI)' : ''}`;
+}
+
+function openTeamModal() {
+  $('#userName').value = state.userName || '';
+  $('#funToggle').checked = state.fun;
+  renderTeamCards();
+  openModal('modalTeam');
+}
+
+function saveTeamPrefs() {
+  state.userName = $('#userName').value.trim();
+  state.fun = $('#funToggle').checked;
+  localStorage.setItem('webuild.userName', state.userName);
+  localStorage.setItem('webuild.fun', state.fun ? '1' : '0');
+  renderTeamCards();
+  updateComposerHint();
+  closeModal('modalTeam');
+  if (state.current) resetChat();
+  toast('Preferências salvas.');
+}
+
 function renderEngineSelect() {
   const select = $('#engineSelect');
   const current = activeEngine();
   select.innerHTML = state.engines
     .map((engine) => `<option value="${esc(engine.id)}"${engine.id === (current && current.id) ? ' selected' : ''}>${esc(engine.label)}</option>`)
     .join('');
-  const hint = $('#agentHint');
-  if (current) {
-    const kind = current.kind === 'cli' ? 'CLI' : 'API';
-    const ready = current.ready ? 'pronto' : 'configurar';
-    hint.textContent = `${current.label} · ${kind} · ${ready}`;
-  } else {
-    hint.textContent = 'nenhum motor configurado';
-  }
+  updateComposerHint();
 }
 
 async function loadSettings() {
@@ -285,11 +382,20 @@ function renderInfo() {
 /* ---------------- chat ---------------- */
 
 function welcomeHTML() {
+  const specialist = currentSpecialist();
+  const emoji = specialist ? specialist.emoji : '◈';
+  const name = specialist ? specialist.name : 'webuild';
+  const area = specialist ? specialist.area : 'construção';
+  const tagline = specialist ? specialist.tagline : '';
+  const nick = state.userName.trim() ? `, ${state.userName.trim()}` : '';
+  const hello = state.fun ? `E aí${nick}!` : `Olá${nick}.`;
+  const intro = `Aqui é o ${emoji} ${name}, especialista em ${area}. ${tagline}`;
+
   if (!state.current) {
     return `<div class="welcome">
-      <div class="welcome-badge">◈</div>
-      <h2>Construa um app descrevendo o problema</h2>
-      <p>Crie um projeto novo ou escolha um na lista. A IA escreve código com testes; o gate decide o que está pronto.</p>
+      <div class="welcome-badge">${emoji}</div>
+      <h2>${esc(hello)} ${esc(name)} na área.</h2>
+      <p>${esc(intro)} Crie um projeto novo ou escolha um na lista. A IA escreve código com testes; o gate decide o que está pronto.</p>
       <div class="suggestions">
         <button class="suggestion" data-suggest="Quero um app para organizar minhas tarefas do dia, com quadro e prazos.">App de tarefas</button>
         <button class="suggestion" data-suggest="Quero um app de estúdio de live local com convidados, cenas e transmissão.">Estúdio de live</button>
@@ -298,9 +404,9 @@ function welcomeHTML() {
     </div>`;
   }
   return `<div class="welcome">
-    <div class="welcome-badge">◈</div>
-    <h2>O que vamos construir em ${esc(state.current.name)}?</h2>
-    <p>Descreva uma mudança, um bug ou uma ideia. O motor propõe teste e código; o gate confere.</p>
+    <div class="welcome-badge">${emoji}</div>
+    <h2>${esc(hello)} O que vamos construir em ${esc(state.current.name)}?</h2>
+    <p>${esc(intro)} Descreva uma mudança, um bug ou uma ideia: o motor propõe teste e código, e o gate confere.</p>
     <div class="suggestions">
       <button class="suggestion" data-suggest="Adicione uma nova funcionalidade com teste e spec">Nova funcionalidade</button>
       <button class="suggestion" data-suggest="Encontre o próximo passo do projeto e implemente com teste">Próximo passo</button>
@@ -331,11 +437,17 @@ function appendMessage(role, text = '') {
   const box = $('#messages');
   const welcome = box.querySelector('.welcome');
   if (welcome) welcome.remove();
+  const specialist = currentSpecialist();
   const el = document.createElement('div');
   el.className = `msg ${role}`;
-  const avatar = role === 'user' ? 'você' : role === 'agent' ? '◈' : 'ℹ';
+  const avatar = role === 'user' ? 'você' : role === 'agent' ? (specialist ? specialist.emoji : '◈') : 'ℹ';
   el.innerHTML = `<div class="msg-avatar">${avatar}</div><div class="msg-body"></div>`;
   const body = el.querySelector('.msg-body');
+  if (role === 'agent' && specialist) {
+    el.style.setProperty('--agent-color', specialist.color);
+    body.style.borderColor = specialist.color + '55';
+    el.title = `${specialist.name} — ${specialist.area}`;
+  }
   if (text) body.textContent = text;
   box.appendChild(el);
   box.scrollTop = box.scrollHeight;
@@ -353,10 +465,22 @@ function appendAgentLine(body, text, kind = '') {
   box.scrollTop = box.scrollHeight;
 }
 
+function appendSubLine(body, event) {
+  const line = document.createElement('div');
+  line.className = 'line sub';
+  line.style.setProperty('--team-color', event.color || '#8fa0b5');
+  line.textContent = `${event.emoji || '🎭'} ${event.specialist} ${event.state}: ${event.text}`;
+  body.appendChild(line);
+  const box = $('#messages');
+  box.scrollTop = box.scrollHeight;
+}
+
 function renderChatMeta() {
   const project = state.current;
   if (!project) { $('#chatMeta').innerHTML = ''; return; }
+  const specialist = currentSpecialist();
   const badges = [
+    specialist ? `<span class="badge" style="border-color:${esc(specialist.color)}66;color:${esc(specialist.color)}">${specialist.emoji} ${esc(specialist.name)}</span>` : '',
     project.kit ? `<span class="badge">kit ${esc(project.kit)}</span>` : '',
     `<span class="badge">${(project.spec_ids || []).length} specs</span>`,
     `<span class="badge">${(project.tests || []).length} testes</span>`,
@@ -364,7 +488,7 @@ function renderChatMeta() {
   if (state.share.active && state.share.room_url) {
     badges.push('<span class="badge share" id="badgeShare">sala pública ativa</span>');
   }
-  $('#chatMeta').innerHTML = badges.join('');
+  $('#chatMeta').innerHTML = badges.filter(Boolean).join('');
 }
 
 /* ---------------- carregar projeto ---------------- */
@@ -514,7 +638,13 @@ async function manualPrompt(text) {
   try {
     const data = await api('/api/prompt', {
       method: 'POST',
-      body: JSON.stringify({ path: state.current.path, message: text }),
+      body: JSON.stringify({
+        path: state.current.path,
+        message: text,
+        specialist: state.specialistId,
+        fun: state.fun,
+        user_name: state.userName || null,
+      }),
     });
     $('#promptText').value = data.prompt || '';
     openModal('modalPrompt');
@@ -537,6 +667,9 @@ async function runApiEngine(text, engine) {
         path: state.current.path,
         message: text,
         engine_id: engine.id,
+        specialist: state.specialistId,
+        fun: state.fun,
+        user_name: state.userName || null,
         room_id: state.share.active ? state.share.room_id : null,
       }),
     });
@@ -545,6 +678,7 @@ async function runApiEngine(text, engine) {
     await consumeSSE(response, (event) => {
       if (event.type === 'status') appendAgentLine(body, '· ' + event.text, 'dim');
       else if (event.type === 'assistant') appendAgentLine(body, event.text);
+      else if (event.type === 'sub') appendSubLine(body, event);
       else if (event.type === 'tool') appendAgentLine(body, `🔧 ${event.name}: ${event.detail}`, event.ok ? 'ok' : 'err');
       else if (event.type === 'gate') appendAgentLine(body, event.passed ? '✓ gate passou' : '✗ gate não passou', event.passed ? 'ok' : 'err');
       else if (event.type === 'error') appendAgentLine(body, 'erro: ' + event.message, 'err');
@@ -579,6 +713,9 @@ async function runCliAgent(text, engine) {
         path: state.current.path,
         message: text,
         command: engine.command,
+        specialist: state.specialistId,
+        fun: state.fun,
+        user_name: state.userName || null,
         room_id: state.share.active ? state.share.room_id : null,
       }),
     });
@@ -752,6 +889,18 @@ async function pollRoom() {
 /* ---------------- eventos ---------------- */
 
 function bind() {
+  $('#btnTeam').addEventListener('click', openTeamModal);
+  $('#teamBar').addEventListener('click', (event) => {
+    if (event.target.closest('#btnTeamMore')) { openTeamModal(); return; }
+    const chip = event.target.closest('[data-specialist]');
+    if (chip) selectSpecialist(chip.getAttribute('data-specialist'));
+  });
+  $('#teamCards').addEventListener('click', (event) => {
+    const card = event.target.closest('[data-team-select]');
+    if (card) selectSpecialist(card.getAttribute('data-team-select'));
+  });
+  $('#btnSaveTeam').addEventListener('click', saveTeamPrefs);
+
   $('#btnNew').addEventListener('click', () => {
     $('#newName').value = '';
     $('#newSummary').value = '';
@@ -857,14 +1006,15 @@ function bind() {
 
 async function init() {
   bind();
-  resetChat();
   try {
     const health = await api('/api/health');
     state.root = health.root;
     $('#serverInfo').textContent = 'local · v' + health.version;
     $('#serverDot').classList.add('ok');
     $('#rootPath').value = health.root;
+    await loadTeam();
     await loadSettings();
+    resetChat();
     await refreshShare();
     await loadProjects();
   } catch (error) {

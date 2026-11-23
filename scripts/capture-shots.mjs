@@ -58,11 +58,20 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, dev
 
 const shots = (process.env.SHOTS || 'main,engines,share,room').split(',').map((s) => s.trim());
 
-// Principal
+// Principal (com preferências de exemplo)
 if (shots.includes('main')) {
   await send('Page.navigate', { url: appUrl + '/' });
-  await sleep(2200);
+  await sleep(900);
+  await evaluate("localStorage.setItem('webuild.userName','Miguel');localStorage.setItem('webuild.fun','1');localStorage.setItem('webuild.specialist','maestro');location.reload();");
+  await sleep(2600);
   await shot('ui.png');
+}
+
+// Chat com delegação do Maestro
+if (shots.includes('chat')) {
+  await evaluate("(() => { const input = document.querySelector('#input'); input.value = 'Precisamos de um teste para nome composto.'; document.querySelector('#btnSend').click(); })()");
+  await sleep(7000);
+  await shot('ui-chat.png');
 }
 
 // Motores
@@ -72,6 +81,15 @@ if (shots.includes('engines')) {
   await shot('ui-engines.png');
   await evaluate("document.querySelector('[data-close=modalSettings]')?.click()");
   await sleep(400);
+}
+
+// Equipe
+if (shots.includes('team')) {
+  await evaluate("document.querySelector('#btnTeam')?.click()");
+  await sleep(700);
+  await shot('ui-team.png');
+  await evaluate("document.querySelector('[data-close=modalTeam]')?.click()");
+  await sleep(300);
 }
 
 // Compartilhar

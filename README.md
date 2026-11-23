@@ -3,9 +3,10 @@
 **Estúdio de apps com TDD.** Uma pessoa descreve o problema, a IA constrói com testes, e o mundo
 melhora o app — só sobe o que passa no gate.
 
-> Status: **v0.2 — fundação + motores + colaboração**. CLI, gate com prova do vermelho, interface web
-> local, motores por API (DeepSeek, OpenRouter, Claude), agente CLI, hub de salas colaborativas e link
-> público temporário via túnel Cloudflare. O merge colaborativo por propostas é o próximo passo.
+> Status: **v0.3 — fundação + motores + colaboração + equipe**. CLI, gate com prova do vermelho,
+> interface web local, motores por API (DeepSeek, OpenRouter, Claude), agente CLI, equipe de subagentes
+> por área com delegação e personalidade, hub de salas colaborativas e link público temporário via túnel
+> Cloudflare. O merge colaborativo por propostas é o próximo passo.
 
 ![Interface do webuild](docs/ui.png)
 
@@ -22,7 +23,9 @@ melhora o app — só sobe o que passa no gate.
 | Hub colaborativo: salas, chat, gate compartilhado | ✅ |
 | Link público temporário por **túnel Cloudflare** | ✅ |
 | Acesso externo restrito (visitante só vê sala e hub) | ✅ |
-| `webuild-skills/` — 9 skills portáveis + prompt único | ✅ |
+| **Equipe de subagentes** por área, com delegação real (Maestro → especialista) | ✅ |
+| Personalização: apelido, tom divertido/sério, avatares e cores por especialista | ✅ |
+| `webuild-skills/` — 10 skills portáveis + prompt único | ✅ |
 | `kits/broadcast/` — arquitetura de estúdio de live | ✅ documentado |
 | Hub remoto com propostas/fila de merge | ⏳ próximo |
 | Android / Tauri / release assinada | ⏳ próximo |
@@ -82,6 +85,34 @@ gate. O stream de progresso aparece no chat (passo, ferramenta usada, resultado 
 Sem chave configurada, a interface continua funcionando em **modo manual**: gera o prompt completo para
 você colar no seu agente, e depois você roda o gate.
 
+## Equipe de subagentes (com personalidade)
+
+O webuild não tem "um agente genérico": tem um time. Cada especialista tem área, emoji, cor e jeito
+próprio — e o **Maestro** delega para quem entende do assunto.
+
+| | Especialista | Área | Jeito |
+|---|---|---|---|
+| 🎛️ | **Maestro** | coordenação | "Bora montar o time?" |
+| 🔧 | **Construtor** | implementação | "Menos código, mais funcionando." |
+| 🧪 | **Testador** | testes e TDD | "Se não falha antes, não vale." |
+| 🧐 | **Crítico** | revisão | "Eu não vi a conversa. Prove." |
+| 📐 | **Arquiteto** | arquitetura e spec | "A menor estrutura que resolve." |
+| 🎨 | **Designer** | interface e experiência | "Se a pessoa precisa de manual, o design falhou." |
+| 📡 | **Streamer** | áudio, vídeo e live | "Latência baixa, convidado feliz." |
+| 📖 | **Narrador** | documentação e skills | "Se ninguém entende, não está pronto." |
+| 🛡️ | **Guardião** | segurança e licenças | "Chave no código? Nem pensar." |
+
+No chat, a barra de avatares escolhe com quem falar. O Maestro pode chamar `ask_specialist` e o
+subagente aparece no stream (assumiu → passos → conclusão). Um especialista não delega de novo, e cada
+tarefa tem no máximo 3 delegações.
+
+![Equipe de especialistas](docs/ui-team.png)
+![Delegação do Maestro para o Testador](docs/ui-chat.png)
+
+**Personalização:** em **👥 Equipe**, defina seu apelido e alterne entre **tom divertido** (humor leve e
+emojis) e **sério**. O TDD não muda: spec, teste e gate continuam iguais — o que muda é o jeito de
+trabalhar com você.
+
 ## Colaboração e link público
 
 O botão **Compartilhar** cria uma **sala pública temporária** e um túnel Cloudflare sob demanda:
@@ -120,6 +151,7 @@ Habilidades para copiar e colar nas IAs:
 - `webuild-gate` — rodar e interpretar o gate;
 - `webuild-broadcast` — arquitetura de live local-first;
 - `webuild-engines` — configurar e usar motores por API/CLI;
+- `webuild-team` — equipe de subagentes, delegação e personalidade;
 - `webuild-hub` — salas colaborativas e link público com túnel;
 - `webuild-skill-authoring` — criar skills baratas e testáveis;
 - `webuild-release` / `webuild-public-mirror` — publicar sem vazar;
@@ -143,6 +175,7 @@ crates/
                   ├── agent.rs      agente CLI local
                   ├── engine.rs     loop de ferramentas (motores por API)
                   ├── providers.rs  OpenAI-compatível e Anthropic
+                  ├── team.rs       equipe de subagentes e delegação
                   ├── http.rs       transporte HTTP via curl
                   ├── settings.rs   motores e chaves locais
                   ├── rooms.rs      salas colaborativas
@@ -157,7 +190,7 @@ PLANO.md          plano de produto e arquitetura (v0.2)
 ## Desenvolvimento
 
 ```sh
-cargo test              # testes do workspace (core, gate, http, providers, engine, rooms, túnel)
+cargo test              # 32 testes: core, gate, http, providers, engine, delegação, equipe, rooms, túnel
 cargo build             # binário em target/debug/webuild
 webuild gate --dir examples/demo-app
 node scripts/mock-provider.mjs 4331   # provedor OpenAI fake para testar o motor sem chave

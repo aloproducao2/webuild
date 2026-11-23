@@ -7,6 +7,7 @@ mod providers;
 mod rooms;
 mod server;
 mod settings;
+mod team;
 mod tunnel;
 
 use std::collections::HashMap;

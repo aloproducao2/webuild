@@ -22,6 +22,7 @@ use crate::agent::{self, AgentEvent};
 use crate::engine::{self, EngineEvent};
 use crate::rooms::{Room, RoomStore};
 use crate::settings::{self, Engine, Settings};
+use crate::team;
 use crate::tunnel::{self, Tunnel};
 
 const INDEX_HTML: &str = include_str!("../ui/index.html");
@@ -225,6 +226,7 @@ fn route(
         ("GET", "/api/file") => api_file(stream, req, state),
         ("POST", "/api/gate") => api_gate(stream, req, state),
         ("GET", "/api/agents") => api_agents(stream),
+        ("GET", "/api/team") => api_team(stream),
         ("POST", "/api/prompt") => api_prompt(stream, req, state),
         ("POST", "/api/agent") => api_agent(stream, req, state),
         ("GET", "/api/settings") => api_settings_get(stream, state),
@@ -473,6 +475,14 @@ fn api_agents(stream: &mut TcpStream) -> Result<(), String> {
     respond_json(stream, 200, &body)
 }
 
+fn api_team(stream: &mut TcpStream) -> Result<(), String> {
+    let body = Json::obj(vec![
+        ("specialists", team::roster_json()),
+        ("default", Json::str("maestro")),
+    ]);
+    respond_json(stream, 200, &body)
+}
+
 fn api_settings_get(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(), String> {
     let settings = state.settings.lock().map_err(|_| "estado travado")?;
     respond_json(stream, 200, &settings.to_public_json())
@@ -490,6 +500,25 @@ fn api_settings_post(
     respond_json(stream, 200, &settings.to_public_json())
 }
 
+fn specialist_id(body: &Json) -> String {
+    body.get("specialist")
+        .and_then(|value| value.as_str())
+        .unwrap_or("maestro")
+        .trim()
+        .to_lowercase()
+}
+
+fn fun_flag(body: &Json) -> bool {
+    body.get("fun").and_then(|value| value.as_bool()).unwrap_or(true)
+}
+
+fn user_name(body: &Json) -> Option<String> {
+    body.get("user_name")
+        .and_then(|value| value.as_str())
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+}
+
 fn api_prompt(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
     let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
     let path = body
@@ -502,8 +531,18 @@ fn api_prompt(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> R
         .unwrap_or("")
         .trim()
         .to_string();
+    let specialist = specialist_id(&body);
+    let fun = fun_flag(&body);
+    let user_name = user_name(&body);
     let root = resolve_project(state, path)?;
-    let prompt = build_prompt(&root, &message, "");
+    let prompt = build_prompt(
+        &root,
+        &message,
+        "",
+        &specialist,
+        fun,
+        user_name.as_deref(),
+    );
     let body = Json::obj(vec![
         ("prompt", Json::str(prompt)),
         ("manual", Json::Bool(true)),
@@ -548,12 +587,22 @@ fn api_agent(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Re
         .get("room_id")
         .and_then(|value| value.as_str())
         .map(|s| s.to_string());
+    let specialist = specialist_id(&body);
+    let fun = fun_flag(&body);
+    let user_name = user_name(&body);
     let root = resolve_project(state, path)?;
     let room_context = room_id
         .as_ref()
         .map(|id| room_transcript(state, id))
         .unwrap_or_default();
-    let prompt = build_prompt(&root, &message, &room_context);
+    let prompt = build_prompt(
+        &root,
+        &message,
+        &room_context,
+        &specialist,
+        fun,
+        user_name.as_deref(),
+    );
 
     if let Some(id) = room_id.as_deref() {
         if let Ok(mut rooms) = state.rooms.lock() {
@@ -597,7 +646,12 @@ fn api_chat(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Res
         .get("room_id")
         .and_then(|value| value.as_str())
         .map(|s| s.to_string());
-
+    let specialist = specialist_id(&body);
+    let fun = fun_flag(&body);
+    let user_name = user_name(&body);
+    let specialist_name = team::get(&specialist)
+        .map(|s| s.name.to_string())
+        .unwrap_or_else(|| "Maestro".to_string());
     let root = resolve_project(state, path)?;
     let engine_config: Engine = {
         let settings_guard = state.settings.lock().map_err(|_| "estado travado")?;
@@ -643,12 +697,18 @@ fn api_chat(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Res
     let project = root.clone();
     let state = Arc::clone(state);
     let room_for_thread = room_id.clone();
+    let options = engine::RunOptions {
+        specialist_id: specialist.clone(),
+        fun,
+        user_name: user_name.clone(),
+    };
+    let room_author = format!("Agente · {}", specialist_name);
     thread::spawn(move || {
         let event_tx = tx.clone();
         let mut emit = |event: EngineEvent| {
             let _ = event_tx.send(event.to_json());
         };
-        let result = engine::run(&project, &engine_config, &prompt, &mut emit);
+        let result = engine::run(&project, &engine_config, &prompt, &options, &mut emit);
         match result {
             Ok(summary) => {
                 if let Some(id) = room_for_thread.as_deref() {
@@ -658,7 +718,7 @@ fn api_chat(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Res
                         } else {
                             truncate(summary.trim(), 4000)
                         };
-                        rooms.add_message(id, "Agente", &text, "agent");
+                        rooms.add_message(id, &room_author, &text, "agent");
                     }
                 }
                 let _ = tx.send(Json::obj(vec![
@@ -1055,7 +1115,14 @@ fn room_snapshot(room: &Room) -> Json {
 // Prompt e utilidades
 // ---------------------------------------------------------------------------
 
-fn build_prompt(root: &Path, message: &str, room_context: &str) -> String {
+fn build_prompt(
+    root: &Path,
+    message: &str,
+    room_context: &str,
+    specialist_id: &str,
+    fun: bool,
+    user_name: Option<&str>,
+) -> String {
     let manifest = Manifest::load(root).ok();
     let name = manifest
         .as_ref()
@@ -1101,7 +1168,7 @@ fn build_prompt(root: &Path, message: &str, room_context: &str) -> String {
         format!("\nConversa da sala colaborativa (contexto):\n{}\n", room_context)
     };
 
-    format!(
+    let mut out = format!(
         "Você é o agente construtor do webuild.\n\n\
 Projeto: {name} — {summary}\nPasta: {path}\nObjetivo do usuário: {message}\n{room_block}\n\
 Contexto:\n\
@@ -1130,7 +1197,18 @@ Regras:\n\
         tests = if tests.is_empty() { "(nenhum ainda)".to_string() } else { tests },
         test_cmd = test_cmd,
         spec_dir = spec_dir,
-    )
+    );
+
+    let specialist = team::get(specialist_id).unwrap_or_else(team::default_specialist);
+    out.push('\n');
+    out.push_str(&team::persona_block(specialist, fun, user_name));
+    if specialist.can_delegate {
+        out.push_str(
+            "\nVocê está em um agente CLI: a ferramenta `ask_specialist` não existe aqui. \
+             Se precisar de outra área, resolva você mesmo ou sugira ao usuário trocar de especialista.\n",
+        );
+    }
+    out
 }
 
 fn resolve_project(state: &Arc<AppState>, path: &str) -> Result<PathBuf, String> {

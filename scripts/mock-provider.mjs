@@ -43,6 +43,7 @@ function response(message) {
 }
 
 let step = 0;
+let delegateStep = 0;
 
 const server = http.createServer((req, res) => {
   let body = '';
@@ -51,6 +52,28 @@ const server = http.createServer((req, res) => {
     if (!req.url.includes('/chat/completions')) {
       res.writeHead(404);
       res.end('not found');
+      return;
+    }
+    if (process.env.MOCK_DELEGATE === '1') {
+      let message;
+      if (delegateStep === 0) {
+        message = {
+          role: 'assistant',
+          content: 'Vou chamar o Testador.',
+          tool_calls: [toolCall('s1', 'ask_specialist', {
+            specialist: 'testador',
+            task: 'Crie um teste FC-902 para saudar com nome composto.',
+          })],
+        };
+      } else if (delegateStep === 1) {
+        message = { role: 'assistant', content: 'Teste FC-902 escrito e falhando.' };
+      } else {
+        message = { role: 'assistant', content: 'Delegação concluída: o Testador cuidou do teste.' };
+      }
+      delegateStep += 1;
+      console.log(`[mock] delegação, request ${delegateStep}`);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(response(message));
       return;
     }
     const crate = crateName();

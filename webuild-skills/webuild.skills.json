@@ -1,11 +1,11 @@
 {
   "name": "webuild-skills",
-  "version": "0.2.0",
-  "description": "Habilidades portáveis do método webuild: spec, teste, gate TDD, motores de IA, broadcast, hub colaborativo, skills, release e colaboração.",
+  "version": "0.3.0",
+  "description": "Habilidades portáveis do método webuild: spec, teste, gate TDD, equipe de subagentes, motores de IA, broadcast, hub colaborativo, skills, release e colaboração.",
   "license": "MIT",
   "updated": "2026-11-23",
   "requires": {
-    "webuild_cli": ">=0.2.0",
+    "webuild_cli": ">=0.3.0",
     "git": ">=2.30"
   },
   "skills": [
@@ -38,6 +38,12 @@
       "version": "0.2.0",
       "file": "skills/webuild-hub/SKILL.md",
       "description": "Salas colaborativas ao vivo e link público temporário por túnel Cloudflare, com acesso externo restrito."
+    },
+    {
+      "name": "webuild-team",
+      "version": "0.3.0",
+      "file": "skills/webuild-team/SKILL.md",
+      "description": "Equipe de subagentes por área (Maestro, Construtor, Testador, Crítico, Arquiteto, Designer, Streamer, Narrador, Guardião): escolha, delegação e personalização."
     },
     {
       "name": "webuild-skill-authoring",
