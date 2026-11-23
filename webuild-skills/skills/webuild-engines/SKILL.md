@@ -1,8 +1,8 @@
 ---
 name: webuild-engines
-description: Use ao configurar, escolher ou depurar os motores de IA do webuild na interface (DeepSeek, OpenRouter, Claude/Anthropic API e agentes CLI como Claude Code). Cobre chaves locais, loop de ferramentas (ler/escrever/rodar gate), custo, erros HTTP e modo manual sem chave.
+description: Use ao configurar, escolher ou depurar os motores de IA do webuild na interface (DeepSeek, OpenRouter, Claude/Anthropic API e agentes CLI como Claude Code). Cobre o assistente de configuração, chaves locais e do ambiente, teste de conexão, loop de ferramentas (ler/escrever/rodar gate), custo, erros HTTP e modo manual sem chave.
 license: MIT
-version: 0.2.0
+version: 0.4.1
 ---
 
 # webuild engines — motores de IA da interface
@@ -14,9 +14,28 @@ O webuild funciona com **BYO-AI**: você conecta o motor que quiser. Há dois ti
 | **API** | O webuild chama o provedor e executa as ferramentas | DeepSeek, OpenRouter, Claude (Anthropic) |
 | **CLI** | O webuild executa um agente local já autenticado | Claude Code, Codex, Gemini CLI |
 
+## Assistente de configuração (✨)
+
+Abra pelo botão **✨** (ou ele abre sozinho quando nenhum motor está pronto). O assistente:
+
+1. **Diagnostica o PC** — app desktop (WebView2), Git, curl, Node, cloudflared e agentes CLI.
+2. **Detecta chaves no ambiente** — `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`,
+   `ANTHROPIC_API_KEY`. Se existirem, o motor correspondente já fica pronto sem colar nada.
+3. **Testa a conexão** — cada motor tem "Testar conexão"; o resultado mostra latência ou o erro exato
+   (chave inválida, modelo errado, CLI ausente).
+
+```http
+GET  /api/setup
+POST /api/engines/test       { "id": "deepseek" }
+POST /api/engines/test       { "id": "deepseek", "api_key": "...", "model": "...", "base_url": "..." }
+```
+
+O segundo formato testa **antes de salvar**. O teste não guarda a chave.
+
 ## Onde configurar
 
-Interface → **⚙ Motores de IA**. Também dá para configurar pela API local:
+Interface → **⚙ Motores de IA** → *(opcional)* **✨ Configurar com assistente**. Também dá para
+configurar pela API local:
 
 ```http
 GET  /api/settings
@@ -29,6 +48,7 @@ POST /api/settings
 - **Chave vazia mantém a chave salva.** Use `"clear_key": true` para apagar.
 - A API **nunca devolve a chave**: só `has_key` e `key_hint` (últimos 4 caracteres).
 - As chaves ficam em `~/.webuild/settings.json`, no computador do usuário.
+- Chaves de variáveis de ambiente são usadas em memória quando não há chave salva.
 
 ## Endpoints usados
 

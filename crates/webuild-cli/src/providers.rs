@@ -9,6 +9,63 @@ use crate::http;
 use crate::settings::Engine;
 use crate::team;
 
+/// Teste rápido de conexão com o motor (chave + endpoint / CLI instalado).
+pub fn ping(engine: &Engine) -> Result<(String, u128)> {
+    if engine.kind == "cli" {
+        if engine.command.trim().is_empty() {
+            return Err(Error::new("informe o comando do agente CLI"));
+        }
+        if !crate::settings::command_available(&engine.command) {
+            return Err(Error::new(format!(
+                "comando não encontrado no PATH: {}",
+                engine.command
+            )));
+        }
+        let program = engine.command.split_whitespace().next().unwrap_or("");
+        return Ok((format!("Agente CLI disponível: {}", program), 0));
+    }
+
+    if !engine.has_key() {
+        return Err(Error::new("informe a chave da API"));
+    }
+    if !engine.is_api() {
+        return Err(Error::new(format!("motor desconhecido: {}", engine.kind)));
+    }
+
+    let request = match engine.kind.as_str() {
+        "openai" => Json::obj(vec![
+            ("model", Json::str(engine.model.clone())),
+            (
+                "messages",
+                Json::Arr(vec![Json::obj(vec![
+                    ("role", Json::str("user")),
+                    ("content", Json::str("ping")),
+                ])]),
+            ),
+            ("max_tokens", Json::Num(1.0)),
+        ]),
+        "anthropic" => Json::obj(vec![
+            ("model", Json::str(engine.model.clone())),
+            ("max_tokens", Json::Num(1.0)),
+            (
+                "messages",
+                Json::Arr(vec![Json::obj(vec![
+                    ("role", Json::str("user")),
+                    ("content", Json::str("ping")),
+                ])]),
+            ),
+        ]),
+        other => return Err(Error::new(format!("motor desconhecido: {}", other))),
+    };
+
+    let started = std::time::Instant::now();
+    call(engine, &request)?;
+    Ok((
+        format!("{} respondeu (modelo {})", engine.label, engine.model),
+        started.elapsed().as_millis(),
+    ))
+}
+
 #[derive(Debug, Clone)]
 pub struct ToolCall {
     pub id: String,

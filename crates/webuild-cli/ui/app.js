@@ -16,6 +16,7 @@ const state = {
   share: { active: false, room_id: null, room_url: null, tunnel_url: null, cloudflared: false },
   roomLastId: 0,
   roomTimer: null,
+  flyout: null,
   busy: false,
 };
 
@@ -90,6 +91,7 @@ async function loadTeam() {
     }
     renderTeamBar();
     renderTeamCards();
+    if (state.flyout === 'team') renderTeamFlyout();
     updateComposerHint();
   } catch (error) {
     console.warn('equipe indisponível', error);
@@ -147,11 +149,10 @@ function updateComposerHint() {
   const engine = activeEngine();
   const team = specialist ? `${specialist.emoji} ${specialist.name}` : 'equipe';
   if (!engine) {
-    hint.textContent = `${team} · nenhum motor configurado`;
+    hint.textContent = `${team} · configure sua IA ✨`;
     return;
   }
-  const ready = engine.ready ? 'pronto' : 'configurar';
-  hint.textContent = `${team} · ${engine.label} · ${ready}${engine.kind === 'cli' ? ' (CLI)' : ''}`;
+  hint.textContent = `${team} · ${engine.label}${engine.ready ? '' : ' · configurar'}`;
 }
 
 function openTeamModal() {
@@ -171,6 +172,50 @@ function saveTeamPrefs() {
   closeModal('modalTeam');
   if (state.current) resetChat();
   toast('Preferências salvas.');
+}
+
+/* ---------------- barra lateral compacta ---------------- */
+
+const FLYOUT_TITLES = {
+  projects: 'Projetos',
+  files: 'Arquivos',
+  specs: 'Especificações',
+  team: 'Equipe',
+};
+
+function openFlyout(name) {
+  if (state.flyout === name) { closeFlyout(); return; }
+  state.flyout = name;
+  $$('.rail-btn[data-panel]').forEach((button) => {
+    button.classList.toggle('active', button.getAttribute('data-panel') === name);
+  });
+  const title = $('#flyoutTitle');
+  if (title) title.textContent = FLYOUT_TITLES[name] || 'Painel';
+  $$('.flyout-panel').forEach((panel) => {
+    panel.classList.toggle('hidden', panel.getAttribute('data-flyout') !== name);
+  });
+  $('#layout').classList.add('flyout-open');
+  if (name === 'team') renderTeamFlyout();
+}
+
+function closeFlyout() {
+  state.flyout = null;
+  $('#layout').classList.remove('flyout-open');
+  $$('.rail-btn[data-panel]').forEach((button) => button.classList.remove('active'));
+}
+
+function renderTeamFlyout() {
+  const box = $('#teamFlyout');
+  if (!box) return;
+  const current = currentSpecialist();
+  box.innerHTML = state.team.map((specialist) => `
+    <button class="team-flyout-item${current && specialist.id === current.id ? ' active' : ''}"
+      data-flyout-specialist="${esc(specialist.id)}"
+      style="--team-color: ${esc(specialist.color)}">
+      <span class="team-emoji">${specialist.emoji}</span>
+      <span class="team-flyout-text"><b>${esc(specialist.name)}</b><small>${esc(specialist.area)}</small></span>
+      ${current && specialist.id === current.id ? '<span class="pill">no comando</span>' : ''}
+    </button>`).join('');
 }
 
 function renderEngineSelect() {
@@ -479,16 +524,14 @@ function renderChatMeta() {
   const project = state.current;
   if (!project) { $('#chatMeta').innerHTML = ''; return; }
   const specialist = currentSpecialist();
-  const badges = [
-    specialist ? `<span class="badge" style="border-color:${esc(specialist.color)}66;color:${esc(specialist.color)}">${specialist.emoji} ${esc(specialist.name)}</span>` : '',
-    project.kit ? `<span class="badge">kit ${esc(project.kit)}</span>` : '',
-    `<span class="badge">${(project.spec_ids || []).length} specs</span>`,
-    `<span class="badge">${(project.tests || []).length} testes</span>`,
-  ];
+  const badges = [];
+  if (specialist) {
+    badges.push(`<span class="badge" style="border-color:${esc(specialist.color)}66;color:${esc(specialist.color)}">${specialist.emoji} ${esc(specialist.name)}</span>`);
+  }
   if (state.share.active && state.share.room_url) {
     badges.push('<span class="badge share" id="badgeShare">sala pública ativa</span>');
   }
-  $('#chatMeta').innerHTML = badges.filter(Boolean).join('');
+  $('#chatMeta').innerHTML = badges.join('');
 }
 
 /* ---------------- carregar projeto ---------------- */
@@ -886,6 +929,169 @@ async function pollRoom() {
   } catch { /* sala pode ter sido encerrada */ }
 }
 
+/* ---------------- assistente de configuração de IA ---------------- */
+
+const ENGINE_EMOJI = { deepseek: '🐋', openrouter: '🔀', anthropic: '🧠', cli: '⌨️' };
+
+function renderSetupChecks(diag) {
+  const checks = diag.checks || [];
+  $('#setupChecks').innerHTML = checks.map((check) => `
+    <div class="check-row ${check.ok ? 'ok' : 'warn'}">
+      <span class="check-ico">${check.ok ? '✓' : '!'}</span>
+      <div class="check-text">
+        <div class="check-label">${esc(check.label)}</div>
+        <div class="check-detail">${esc(check.detail)}</div>
+        ${check.ok ? '' : `<div class="check-hint">${esc(check.hint)}</div>`}
+      </div>
+    </div>`).join('') || '<div class="empty-mini">sem verificações</div>';
+}
+
+function renderSetupEnv(diag) {
+  const env = diag.env_keys || {};
+  const found = Object.keys(env).filter((name) => env[name]);
+  const box = $('#setupEnv');
+  if (found.length) {
+    box.innerHTML = `Chaves detectadas nas variáveis de ambiente: <b>${esc(found.join(', '))}</b>. Pode deixar a chave em branco para usar a do ambiente.`;
+  } else {
+    box.textContent = 'Nenhuma chave em variáveis de ambiente. Cole a chave do motor que quiser usar.';
+  }
+}
+
+function renderSetupEngines() {
+  const current = activeEngine();
+  const box = $('#setupEngines');
+  box.innerHTML = state.engines.map((engine) => {
+    const cli = engine.kind === 'cli';
+    const emoji = ENGINE_EMOJI[engine.id] || '🤖';
+    const keyPlaceholder = engine.has_key ? 'chave já configurada (deixe em branco)' : 'cole a sua chave';
+    return `<div class="setup-engine${current && current.id === engine.id ? ' active' : ''}" data-setup-engine="${esc(engine.id)}">
+      <label class="setup-engine-head">
+        <input type="radio" name="setupEngine" value="${esc(engine.id)}"${current && current.id === engine.id ? ' checked' : ''}>
+        <span class="setup-engine-emoji">${emoji}</span>
+        <span class="setup-engine-title">${esc(engine.label)}</span>
+        <span class="badge">${cli ? 'CLI' : 'API'}</span>
+        ${engine.ready ? '<span class="badge ok">pronto</span>' : ''}
+      </label>
+      <div class="setup-engine-fields">
+        ${cli
+          ? `<input class="input mono" data-setup-field="command" value="${esc(engine.command)}" placeholder='claude -p "{prompt}"' spellcheck="false">`
+          : `<input class="input mono" data-setup-field="model" value="${esc(engine.model)}" placeholder="modelo" spellcheck="false">
+             <input class="input mono" data-setup-field="base_url" value="${esc(engine.base_url)}" placeholder="https://..." spellcheck="false">
+             <input class="input mono" type="password" data-setup-field="api_key" value="" placeholder="${esc(keyPlaceholder)}" spellcheck="false">`}
+      </div>
+      <div class="setup-engine-actions">
+        <button class="btn ghost small" data-setup-test="${esc(engine.id)}">Testar conexão</button>
+        <span class="hint" data-setup-status="${esc(engine.id)}"></span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function readSetupEngines() {
+  const engines = [];
+  $$('.setup-engine').forEach((card) => {
+    const id = card.getAttribute('data-setup-engine');
+    const get = (field) => {
+      const input = card.querySelector(`[data-setup-field="${field}"]`);
+      return input ? input.value.trim() : '';
+    };
+    engines.push({
+      id,
+      model: get('model'),
+      base_url: get('base_url'),
+      api_key: get('api_key'),
+      command: get('command'),
+    });
+  });
+  return engines;
+}
+
+async function testSetupEngine(id) {
+  const card = document.querySelector(`.setup-engine[data-setup-engine="${id}"]`);
+  const status = document.querySelector(`[data-setup-status="${id}"]`);
+  if (!card || !status) return;
+  status.textContent = 'testando…';
+  status.className = 'hint';
+  const payload = { id };
+  card.querySelectorAll('[data-setup-field]').forEach((input) => {
+    payload[input.getAttribute('data-setup-field')] = input.value.trim();
+  });
+  try {
+    const result = await api('/api/engines/test', { method: 'POST', body: JSON.stringify(payload) });
+    status.textContent = `${result.ok ? '✓' : '✗'} ${result.message}${result.latency_ms ? ` (${result.latency_ms} ms)` : ''}`;
+    status.className = 'hint ' + (result.ok ? 'ok' : 'err');
+  } catch (error) {
+    status.textContent = '✗ ' + error.message;
+    status.className = 'hint err';
+  }
+}
+
+async function saveSetup() {
+  const button = $('#btnSetupSave');
+  button.disabled = true;
+  button.textContent = 'Testando…';
+  try {
+    const engines = readSetupEngines();
+    const selected = document.querySelector('input[name="setupEngine"]:checked');
+    const active = selected ? selected.value : state.activeEngine;
+    await api('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify({ engines, active }),
+    });
+    await loadSettings();
+    const engine = activeEngine();
+    if (!engine) throw new Error('nenhum motor selecionado');
+    const result = await api('/api/engines/test', { method: 'POST', body: JSON.stringify({ id: engine.id }) });
+    const box = $('#setupResult');
+    box.classList.remove('hidden');
+    box.className = 'setup-result ' + (result.ok ? 'ok' : 'fail');
+    box.textContent = result.ok ? `✓ ${result.message}` : `✗ ${result.message}`;
+    if (result.ok) {
+      toast('IA configurada. Bora construir!');
+      setTimeout(() => closeModal('modalSetup'), 800);
+      renderChatMeta();
+      updateComposerHint();
+      if (state.current) resetChat();
+    }
+  } catch (error) {
+    const box = $('#setupResult');
+    box.classList.remove('hidden');
+    box.className = 'setup-result fail';
+    box.textContent = '✗ ' + error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Salvar e começar';
+  }
+}
+
+async function openSetup() {
+  $('#setupResult').classList.add('hidden');
+  $('#setupChecks').innerHTML = '<div class="empty-mini">verificando o computador…</div>';
+  $('#setupEngines').innerHTML = '<div class="empty-mini">carregando…</div>';
+  openModal('modalSetup');
+  try {
+    const diag = await api('/api/setup');
+    if (diag.settings) {
+      state.engines = diag.settings.engines || state.engines;
+      state.activeEngine = diag.settings.active || state.activeEngine;
+      renderEngineSelect();
+    }
+    renderSetupChecks(diag);
+    renderSetupEnv(diag);
+    renderSetupEngines();
+  } catch (error) {
+    $('#setupChecks').innerHTML = `<div class="empty-mini">Falha ao diagnosticar: ${esc(error.message)}</div>`;
+  }
+}
+
+async function openSettings() {
+  await loadSettings();
+  renderEngineCards();
+  $('#rootPath').value = state.root;
+  $('#detectResult').textContent = '—';
+  openModal('modalSettings');
+}
+
 /* ---------------- eventos ---------------- */
 
 function bind() {
@@ -900,6 +1106,30 @@ function bind() {
     if (card) selectSpecialist(card.getAttribute('data-team-select'));
   });
   $('#btnSaveTeam').addEventListener('click', saveTeamPrefs);
+
+  $$('.rail-btn[data-panel]').forEach((button) => {
+    button.addEventListener('click', () => openFlyout(button.getAttribute('data-panel')));
+  });
+  $('#btnFlyoutClose').addEventListener('click', closeFlyout);
+  $('#teamFlyout').addEventListener('click', (event) => {
+    const item = event.target.closest('[data-flyout-specialist]');
+    if (item) selectSpecialist(item.getAttribute('data-flyout-specialist'));
+  });
+  $('#btnSetup').addEventListener('click', openSetup);
+  $('#btnSetupTop').addEventListener('click', openSetup);
+  $('#btnSettingsRail').addEventListener('click', openSettings);
+  $('#btnOpenSetup').addEventListener('click', () => { closeModal('modalSettings'); openSetup(); });
+  $('#btnSetupSave').addEventListener('click', saveSetup);
+  $('#setupEngines').addEventListener('click', (event) => {
+    const test = event.target.closest('[data-setup-test]');
+    if (test) testSetupEngine(test.getAttribute('data-setup-test'));
+  });
+  $('#setupEngines').addEventListener('change', (event) => {
+    if (event.target.name !== 'setupEngine') return;
+    $$('.setup-engine').forEach((card) => {
+      card.classList.toggle('active', card.getAttribute('data-setup-engine') === event.target.value);
+    });
+  });
 
   $('#btnNew').addEventListener('click', () => {
     $('#newName').value = '';
@@ -934,13 +1164,7 @@ function bind() {
 
   $('#engineSelect').addEventListener('change', (event) => setActiveEngine(event.target.value));
 
-  $('#btnSettings').addEventListener('click', async () => {
-    await loadSettings();
-    renderEngineCards();
-    $('#rootPath').value = state.root;
-    $('#detectResult').textContent = '—';
-    openModal('modalSettings');
-  });
+  $('#btnSettings').addEventListener('click', openSettings);
   $('#btnSaveSettings').addEventListener('click', saveSettings);
   $('#btnDetect').addEventListener('click', detectAgents);
 
@@ -1014,9 +1238,11 @@ async function init() {
     $('#rootPath').value = health.root;
     await loadTeam();
     await loadSettings();
+    closeFlyout();
     resetChat();
     await refreshShare();
     await loadProjects();
+    if (!state.engines.some((engine) => engine.ready)) openSetup();
   } catch (error) {
     $('#serverInfo').textContent = 'servidor offline';
     toast('Falha ao falar com o servidor: ' + error.message, true);

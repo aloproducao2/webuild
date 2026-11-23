@@ -1,11 +1,11 @@
 {
   "name": "webuild-skills",
-  "version": "0.3.0",
-  "description": "Habilidades portáveis do método webuild: spec, teste, gate TDD, equipe de subagentes, motores de IA, broadcast, hub colaborativo, skills, release e colaboração.",
+  "version": "0.4.1",
+  "description": "Habilidades portáveis do método webuild: spec, teste, gate TDD, assistente de IA, equipe de subagentes, motores, broadcast, hub colaborativo, skills, release e colaboração.",
   "license": "MIT",
   "updated": "2026-11-23",
   "requires": {
-    "webuild_cli": ">=0.3.0",
+    "webuild_cli": ">=0.4.0",
     "git": ">=2.30"
   },
   "skills": [

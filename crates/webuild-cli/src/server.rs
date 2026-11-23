@@ -20,8 +20,10 @@ use webuild_core::{project, scan, template};
 
 use crate::agent::{self, AgentEvent};
 use crate::engine::{self, EngineEvent};
+use crate::providers;
 use crate::rooms::{Room, RoomStore};
 use crate::settings::{self, Engine, Settings};
+use crate::setup;
 use crate::team;
 use crate::tunnel::{self, Tunnel};
 
@@ -231,6 +233,8 @@ fn route(
         ("POST", "/api/agent") => api_agent(stream, req, state),
         ("GET", "/api/settings") => api_settings_get(stream, state),
         ("POST", "/api/settings") => api_settings_post(stream, req, state),
+        ("GET", "/api/setup") => api_setup(stream, state),
+        ("POST", "/api/engines/test") => api_engine_test(stream, req, state),
         ("POST", "/api/chat") => api_chat(stream, req, state),
         ("GET", "/api/share") => api_share_status(stream, state),
         ("POST", "/api/share/start") => api_share_start(stream, req, state),
@@ -486,6 +490,72 @@ fn api_team(stream: &mut TcpStream) -> Result<(), String> {
 fn api_settings_get(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(), String> {
     let settings = state.settings.lock().map_err(|_| "estado travado")?;
     respond_json(stream, 200, &settings.to_public_json())
+}
+
+fn api_setup(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(), String> {
+    let settings = state.settings.lock().map_err(|_| "estado travado")?;
+    respond_json(stream, 200, &setup::diagnostics(&settings))
+}
+
+fn api_engine_test(
+    stream: &mut TcpStream,
+    req: &Request,
+    state: &Arc<AppState>,
+) -> Result<(), String> {
+    let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
+    let id = body
+        .get("id")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if id.is_empty() {
+        return Err("informe o `id` do motor".to_string());
+    }
+    let mut engine = {
+        let settings = state.settings.lock().map_err(|_| "estado travado")?;
+        settings
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| format!("motor desconhecido: {}", id))?
+    };
+    if let Some(value) = body.get("base_url").and_then(|value| value.as_str()) {
+        if !value.trim().is_empty() {
+            engine.base_url = value.trim().to_string();
+        }
+    }
+    if let Some(value) = body.get("model").and_then(|value| value.as_str()) {
+        if !value.trim().is_empty() {
+            engine.model = value.trim().to_string();
+        }
+    }
+    if let Some(value) = body.get("command").and_then(|value| value.as_str()) {
+        if !value.trim().is_empty() {
+            engine.command = value.trim().to_string();
+        }
+    }
+    if let Some(value) = body.get("api_key").and_then(|value| value.as_str()) {
+        if !value.trim().is_empty() {
+            engine.api_key = value.trim().to_string();
+        }
+    }
+    match providers::ping(&engine) {
+        Ok((message, latency_ms)) => {
+            let body = Json::obj(vec![
+                ("ok", Json::Bool(true)),
+                ("message", Json::str(message)),
+                ("latency_ms", Json::Num(latency_ms as f64)),
+            ]);
+            respond_json(stream, 200, &body)
+        }
+        Err(error) => {
+            let body = Json::obj(vec![
+                ("ok", Json::Bool(false)),
+                ("message", Json::str(error.message)),
+            ]);
+            respond_json(stream, 200, &body)
+        }
+    }
 }
 
 fn api_settings_post(

@@ -30,6 +30,15 @@ impl Engine {
         !self.api_key.trim().is_empty()
     }
 
+    /// Motor pronto para uso (chave + endpoints, ou CLI instalado).
+    pub fn is_ready(&self) -> bool {
+        if self.kind == "cli" {
+            !self.command.trim().is_empty() && command_available(&self.command)
+        } else {
+            self.has_key() && !self.base_url.trim().is_empty() && !self.model.trim().is_empty()
+        }
+    }
+
     pub fn public_json(&self, active: &str) -> Json {
         let hint = if self.api_key.len() > 8 {
             let last: String = self
@@ -59,11 +68,7 @@ impl Engine {
             ("active", Json::Bool(self.id == active)),
             (
                 "ready",
-                Json::Bool(if self.kind == "cli" {
-                    !self.command.trim().is_empty() && command_available(&self.command)
-                } else {
-                    self.has_key() && !self.base_url.trim().is_empty() && !self.model.trim().is_empty()
-                }),
+                Json::Bool(self.is_ready()),
             ),
         ])
     }
@@ -276,7 +281,7 @@ pub fn home_dir() -> PathBuf {
 }
 
 /// Verifica se o executável do comando existe no PATH.
-fn command_available(command: &str) -> bool {
+pub fn command_available(command: &str) -> bool {
     let first = command.split_whitespace().next().unwrap_or("");
     if first.is_empty() {
         return false;
@@ -300,12 +305,37 @@ fn command_available(command: &str) -> bool {
 
 pub fn load() -> Settings {
     let path = settings_path();
-    match std::fs::read_to_string(&path) {
+    let mut settings = match std::fs::read_to_string(&path) {
         Ok(text) => match webuild_core::json::parse(&text) {
             Ok(value) => Settings::from_file_json(&value),
             Err(_) => Settings::default(),
         },
         Err(_) => Settings::default(),
+    };
+    settings.apply_env_defaults();
+    settings
+}
+
+impl Settings {
+    /// Se a chave não estiver salva, usa a variável de ambiente correspondente.
+    pub fn apply_env_defaults(&mut self) {
+        for engine in &mut self.engines {
+            if engine.has_key() {
+                continue;
+            }
+            let var = match engine.id.as_str() {
+                "deepseek" => "DEEPSEEK_API_KEY",
+                "openrouter" => "OPENROUTER_API_KEY",
+                "anthropic" => "ANTHROPIC_API_KEY",
+                _ => continue,
+            };
+            if let Ok(value) = std::env::var(var) {
+                let value = value.trim();
+                if !value.is_empty() {
+                    engine.api_key = value.to_string();
+                }
+            }
+        }
     }
 }
 

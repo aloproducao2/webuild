@@ -22,37 +22,59 @@
       </select>
     </div>
     <div class="top-actions">
-      <button id="btnTeam" class="icon-btn" title="Equipe de especialistas">👥</button>
-      <select id="engineSelect" class="engine-select" title="Motor de IA ativo"></select>
       <button id="btnShare" class="btn ghost" title="Compartilhar sala colaborativa via túnel">Compartilhar</button>
       <button id="btnNew" class="btn ghost" title="Criar um app do zero">+ Novo app</button>
       <button id="btnGate" class="btn primary" disabled title="Rodar o gate TDD">Rodar gate</button>
+      <button id="btnSetupTop" class="icon-btn" title="Assistente de IA">✨</button>
       <button id="btnSettings" class="icon-btn" title="Motores e configurações">⚙</button>
     </div>
   </header>
 
-  <main class="layout">
-    <aside class="sidebar">
-      <div class="side-section">
-        <div class="side-title">Projetos <span id="projectCount" class="pill">0</span></div>
-        <div id="projectList" class="project-list">
-          <div class="empty-mini">carregando…</div>
-        </div>
-      </div>
-      <div class="side-section grow">
-        <div class="side-title">Arquivos</div>
-        <div id="fileTree" class="file-tree">
-          <div class="empty-mini">selecione um projeto</div>
-        </div>
-      </div>
-      <div class="side-section">
-        <div class="side-title">Specs</div>
-        <div id="specList" class="spec-list">
-          <div class="empty-mini">—</div>
-        </div>
-      </div>
-      <div class="sidebar-foot">
+  <main class="layout" id="layout">
+    <aside class="rail">
+      <button class="rail-btn active" data-panel="projects" title="Projetos">🗂️</button>
+      <button class="rail-btn" data-panel="files" title="Arquivos do projeto">📁</button>
+      <button class="rail-btn" data-panel="specs" title="Especificações">📋</button>
+      <button class="rail-btn" data-panel="team" title="Equipe de especialistas">👥</button>
+      <div class="rail-gap"></div>
+      <button class="rail-btn" id="btnSetup" title="Assistente de IA">✨</button>
+      <button class="rail-btn" id="btnSettingsRail" title="Motores e configurações">⚙️</button>
+      <div class="rail-foot">
         <span class="dot" id="serverDot"></span>
+      </div>
+    </aside>
+
+    <aside class="flyout" id="flyout">
+      <div class="flyout-head">
+        <span id="flyoutTitle">Projetos</span>
+        <button class="icon-btn" id="btnFlyoutClose" title="Fechar">✕</button>
+      </div>
+      <div class="flyout-body">
+        <div class="flyout-panel" data-flyout="projects">
+          <div class="flyout-sub">Seus apps <span id="projectCount" class="pill">0</span></div>
+          <div id="projectList" class="project-list">
+            <div class="empty-mini">carregando…</div>
+          </div>
+        </div>
+        <div class="flyout-panel hidden" data-flyout="files">
+          <div class="flyout-sub">Arquivos do projeto <span class="hint">(avançado)</span></div>
+          <div id="fileTree" class="file-tree">
+            <div class="empty-mini">selecione um projeto</div>
+          </div>
+        </div>
+        <div class="flyout-panel hidden" data-flyout="specs">
+          <div class="flyout-sub">Especificações</div>
+          <div id="specList" class="spec-list">
+            <div class="empty-mini">—</div>
+          </div>
+        </div>
+        <div class="flyout-panel hidden" data-flyout="team">
+          <div class="flyout-sub">Equipe</div>
+          <div id="teamFlyout" class="team-flyout"></div>
+          <button id="btnTeam" class="btn ghost small">Personalizar equipe</button>
+        </div>
+      </div>
+      <div class="flyout-foot">
         <span id="serverInfo">conectando…</span>
       </div>
     </aside>
@@ -139,6 +161,12 @@
   <div class="modal-box wide">
     <div class="modal-head"><h2>Motores de IA</h2><button class="icon-btn" data-close="modalSettings">✕</button></div>
     <p class="modal-sub">Configure os motores por API (DeepSeek, OpenRouter, Claude) ou o agente CLI local. As chaves ficam só neste computador e nunca são enviadas a terceiros além do próprio motor.</p>
+    <div class="row">
+      <button id="btnOpenSetup" class="btn ghost small">✨ Configurar com assistente</button>
+      <label class="field inline">Motor ativo
+        <select id="engineSelect" class="engine-select"></select>
+      </label>
+    </div>
     <div id="engineList" class="engine-list"></div>
     <details class="settings-extra">
       <summary>Diagnóstico e pasta de projetos</summary>
@@ -153,6 +181,28 @@
     <div class="modal-actions">
       <button class="btn ghost" data-close="modalSettings">Fechar</button>
       <button id="btnSaveSettings" class="btn primary">Salvar motores</button>
+    </div>
+  </div>
+</div>
+
+<!-- assistente de configuração de IA -->
+<div id="modalSetup" class="modal hidden">
+  <div class="modal-box wide">
+    <div class="modal-head"><h2>✨ Configurar sua IA</h2><button class="icon-btn" data-close="modalSetup">✕</button></div>
+    <p class="modal-sub">Eu verifico o que já existe neste computador, uso chaves que você já tenha no ambiente e testo a conexão antes de começar.</p>
+
+    <div class="setup-section-title">1. Este computador</div>
+    <div id="setupChecks" class="setup-checks"></div>
+
+    <div class="setup-section-title">2. Escolha sua IA</div>
+    <div id="setupEnv" class="setup-env"></div>
+    <div id="setupEngines" class="setup-engines"></div>
+
+    <div id="setupResult" class="setup-result hidden"></div>
+
+    <div class="modal-actions">
+      <button class="btn ghost" data-close="modalSetup">Depois</button>
+      <button id="btnSetupSave" class="btn primary">Salvar e começar</button>
     </div>
   </div>
 </div>

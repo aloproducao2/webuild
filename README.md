@@ -3,10 +3,10 @@
 **Estúdio de apps com TDD.** Uma pessoa descreve o problema, a IA constrói com testes, e o mundo
 melhora o app — só sobe o que passa no gate.
 
-> Status: **v0.4 — fundação + motores + colaboração + equipe + app desktop**. CLI, gate com prova do
-> vermelho, app desktop nativo (janela WebView2 com splash), interface web local, motores por API
-> (DeepSeek, OpenRouter, Claude), agente CLI, equipe de subagentes por área com delegação e
-> personalidade, hub de salas colaborativas e link público temporário via túnel Cloudflare.
+> Status: **v0.4.1 — fundação + motores + colaboração + equipe + app desktop**. CLI, gate com prova
+> do vermelho, app desktop nativo (janela WebView2 com splash), interface simplificada (barra de ícones
+> e painéis expansíveis), assistente de configuração de IA, motores por API (DeepSeek, OpenRouter,
+> Claude), agente CLI, equipe de subagentes e hub colaborativo com link público temporário.
 > O merge colaborativo por propostas é o próximo passo.
 
 ![Interface do webuild](docs/ui.png)
@@ -27,6 +27,8 @@ melhora o app — só sobe o que passa no gate.
 | Link público temporário por **túnel Cloudflare** | ✅ |
 | Acesso externo restrito (visitante só vê sala e hub) | ✅ |
 | **Equipe de subagentes** por área, com delegação real (Maestro → especialista) | ✅ |
+| **Assistente de IA**: detecta runtime, CLIs e chaves do ambiente, e testa a conexão | ✅ |
+| Interface simplificada: barra de ícones + painéis expansíveis (arquivos sob demanda) | ✅ |
 | Personalização: apelido, tom divertido/sério, avatares e cores por especialista | ✅ |
 | `webuild-skills/` — 10 skills portáveis + prompt único | ✅ |
 | `kits/broadcast/` — arquitetura de estúdio de live | ✅ documentado |
@@ -61,6 +63,8 @@ A interface abre em `http://127.0.0.1:4317` (use `--port` se ocupado).
   de projetos;
 - **`dist\webuild.exe`** continua sendo o CLI para terminal (`new`, `gate`, `ui`, ...).
 
+Na primeira vez, o **assistente ✨** abre sozinho para configurar a sua IA (ver abaixo).
+
 O `.exe` é **estático** (não depende de runtime VC++) e **não é assinado**: o SmartScreen pode pedir
 "Mais informações → Executar assim mesmo". Para o link público de colaboração, o `cloudflared` precisa
 estar no PATH ou em `%USERPROFILE%\.webuild\bin\`.
@@ -75,6 +79,35 @@ Ao fechar a janela, tudo encerra.
 
 Requisito: Windows 10/11 com o runtime **WebView2** (já vem com o Edge moderno). Se faltar, instale em
 <https://developer.microsoft.com/microsoft-edge/webview2/>.
+
+## Assistente de configuração de IA
+
+O webuild não assume que você já tem tudo instalado. O assistente **✨** (abre na primeira vez ou pelo
+botão ✨) faz três coisas:
+
+1. **Verifica o computador**: runtime do app, Git, curl, Node, cloudflared e agentes CLI (Claude Code,
+   Codex, Gemini...), com dica de instalação para o que faltar.
+2. **Aproveita o que você já tem**: se existir `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY` ou
+   `ANTHROPIC_API_KEY` no ambiente, o motor correspondente já fica pronto — sem colar chave de novo.
+3. **Testa a conexão**: um pedido mínimo ao motor escolhido, mostrando "respondeu em X ms" ou o erro
+   exato (chave inválida, modelo errado, CLI ausente).
+
+![Assistente de configuração de IA](docs/ui-setup.png)
+
+Sem nenhuma IA configurada, a interface continua funcionando em **modo manual** (gera o prompt para
+colar no seu agente e depois rodar o gate).
+
+## Interface
+
+A interface é um harness local (HTML/CSS/JS embutidos, servidos pelo binário Rust) desenhado para não
+assustar:
+
+- **barra de ícones** à esquerda: projetos, arquivos, especificações e equipe. Cada painel abre só
+  quando você clica (e fecha de novo) — **os arquivos não ficam à mostra por padrão**;
+- **chat** com o motor ativo, streaming de passos/ferramentas e delegação para especialistas;
+- **gate ao vivo** (lateral direita), com o detalhe de cada porta;
+- **criar app** em formulário simples (nome + problema);
+- **compartilhar** (sala + túnel), **assistente de IA** ✨ e configurações ⚙ no topo.
 
 ## O gate em 30 segundos
 

@@ -64,7 +64,19 @@ if (shots.includes('main')) {
   await sleep(900);
   await evaluate("localStorage.setItem('webuild.userName','Miguel');localStorage.setItem('webuild.fun','1');localStorage.setItem('webuild.specialist','maestro');location.reload();");
   await sleep(2600);
+  // Fecha o assistente que abre sozinho quando não há IA configurada.
+  await evaluate("document.querySelectorAll('.modal:not(.hidden) [data-close]').forEach((button) => button.click());");
+  await sleep(400);
   await shot('ui.png');
+}
+
+// Assistente de configuração de IA
+if (shots.includes('setup')) {
+  await evaluate("document.querySelector('#btnSetup')?.click()");
+  await sleep(1600);
+  await shot('ui-setup.png');
+  await evaluate("document.querySelector('[data-close=modalSetup]')?.click()");
+  await sleep(300);
 }
 
 // Chat com delegação do Maestro

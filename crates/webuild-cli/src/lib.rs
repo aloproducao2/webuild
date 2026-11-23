@@ -11,5 +11,6 @@ pub mod providers;
 pub mod rooms;
 pub mod server;
 pub mod settings;
+pub mod setup;
 pub mod team;
 pub mod tunnel;
