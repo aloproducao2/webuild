@@ -17,11 +17,16 @@ use webuild_core::{Error, Result};
 
 pub struct GateOptions {
     pub fast: bool,
+    /// Modo CI: compara com a base do PR e prova o vermelho contra o merge-base.
+    pub ci: bool,
 }
 
 impl Default for GateOptions {
     fn default() -> Self {
-        Self { fast: false }
+        Self {
+            fast: false,
+            ci: false,
+        }
     }
 }
 
@@ -164,7 +169,7 @@ pub fn run(root: &Path, options: &GateOptions) -> Result<GateReport> {
             "testes ainda não passam; corrija G1 primeiro para provar o vermelho",
         ));
     } else {
-        stages.push(red_proof(root, &manifest));
+        stages.push(red_proof(root, &manifest, options.ci));
     }
 
     // Portas do hub — não executadas localmente.
@@ -225,7 +230,7 @@ fn run_tests(root: &Path, manifest: &Manifest) -> Result<CmdResult> {
     )
 }
 
-fn red_proof(root: &Path, manifest: &Manifest) -> Stage {
+fn red_proof(root: &Path, manifest: &Manifest, ci: bool) -> Stage {
     let id = "G3";
     let title = "Prova do vermelho";
 
@@ -244,9 +249,52 @@ fn red_proof(root: &Path, manifest: &Manifest) -> Stage {
         );
     }
 
-    let changed = match changed_files(root) {
-        Ok(files) => files,
-        Err(e) => return Stage::new(id, title, Status::Warn, e.message),
+    // No CI, a base é o merge-base do PR; localmente, comparamos com a árvore de trabalho.
+    let base_ref = if ci {
+        std::env::var("GITHUB_BASE_REF")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    } else {
+        None
+    };
+    let base_commit = match &base_ref {
+        Some(base) => {
+            let remote = format!("origin/{}", base);
+            let merge_base = run_command(
+                &format!("git merge-base HEAD {}", remote),
+                root,
+                Duration::from_secs(60),
+            );
+            match merge_base {
+                Ok(result) if result.success && !result.stdout.trim().is_empty() => {
+                    result.stdout.trim().to_string()
+                }
+                _ => match run_command(
+                    &format!("git rev-parse {}", remote),
+                    root,
+                    Duration::from_secs(30),
+                ) {
+                    Ok(result) if result.success && !result.stdout.trim().is_empty() => {
+                        result.stdout.trim().to_string()
+                    }
+                    _ => "HEAD".to_string(),
+                },
+            }
+        }
+        None => "HEAD".to_string(),
+    };
+
+    let changed = if base_ref.is_some() && base_commit != "HEAD" {
+        match diff_files(root, &base_commit) {
+            Ok(files) => files,
+            Err(e) => return Stage::new(id, title, Status::Warn, e.message),
+        }
+    } else {
+        match changed_files(root) {
+            Ok(files) => files,
+            Err(e) => return Stage::new(id, title, Status::Warn, e.message),
+        }
     };
 
     let test_like: Vec<String> = changed
@@ -259,7 +307,11 @@ fn red_proof(root: &Path, manifest: &Manifest) -> Stage {
             id,
             title,
             Status::Skip,
-            "nenhum teste novo ou alterado na árvore de trabalho; nada a provar",
+            if base_ref.is_some() {
+                "nenhum teste novo ou alterado em relação à base do PR; nada a provar"
+            } else {
+                "nenhum teste novo ou alterado na árvore de trabalho; nada a provar"
+            },
         );
     }
 
@@ -273,7 +325,7 @@ fn red_proof(root: &Path, manifest: &Manifest) -> Stage {
             "add".to_string(),
             "--detach".to_string(),
             worktree.to_string_lossy().to_string(),
-            "HEAD".to_string(),
+            base_commit.clone(),
         ],
         root,
         Duration::from_secs(120),
@@ -393,6 +445,26 @@ fn cleanup_worktree(root: &Path, worktree: &Path) {
         root,
         Duration::from_secs(60),
     );
+}
+
+fn diff_files(root: &Path, base_commit: &str) -> Result<Vec<String>> {
+    let result = run_command(
+        &format!("git diff --name-only {}...HEAD", base_commit),
+        root,
+        Duration::from_secs(60),
+    )?;
+    if !result.success {
+        return Err(Error::new(format!(
+            "git diff falhou: {}",
+            truncate(result.stderr.trim(), 300)
+        )));
+    }
+    Ok(result
+        .stdout
+        .lines()
+        .map(|line| line.trim().to_string())
+        .filter(|line| !line.is_empty())
+        .collect())
 }
 
 fn changed_files(root: &Path) -> Result<Vec<String>> {

@@ -1092,6 +1092,161 @@ async function openSettings() {
   openModal('modalSettings');
 }
 
+/* ---------------- GitHub ---------------- */
+
+async function openGithub() {
+  openModal('modalGithub');
+  $('#githubResult').classList.add('hidden');
+  await refreshGithub();
+}
+
+async function refreshGithub() {
+  const status = $('#githubStatus');
+  status.textContent = 'verificando…';
+  try {
+    const data = await api('/api/github');
+    state.github = data;
+    renderGithub(data);
+    if (data.repo) await loadGithubPrs();
+  } catch (error) {
+    status.textContent = 'Falha ao consultar o GitHub: ' + error.message;
+  }
+}
+
+function renderGithub(data) {
+  const status = $('#githubStatus');
+  const publish = $('#githubPublish');
+  const repoBox = $('#githubRepoBox');
+  if (!data.gh_available) {
+    status.innerHTML = '<span class="badge fail">GitHub CLI ausente</span> Instale em cli.github.com e rode <code>gh auth login</code>.';
+    publish.classList.add('hidden');
+    repoBox.classList.add('hidden');
+    return;
+  }
+  if (!data.gh_login) {
+    status.innerHTML = '<span class="badge fail">sem login</span> Rode <code>gh auth login</code> no terminal e abra de novo.';
+    publish.classList.add('hidden');
+    repoBox.classList.add('hidden');
+    return;
+  }
+  if (!state.current) {
+    status.innerHTML = `<span class="badge ok">${esc(data.gh_login)}</span> escolha um projeto para publicar ou propor.`;
+    publish.classList.add('hidden');
+    repoBox.classList.add('hidden');
+    return;
+  }
+  if (!data.repo) {
+    status.innerHTML = `<span class="badge ok">conectado como ${esc(data.gh_login)}</span> este projeto ainda é só local.`;
+    publish.classList.remove('hidden');
+    repoBox.classList.add('hidden');
+    if (!$('#githubRepoName').value.trim()) {
+      const slug = state.current.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      $('#githubRepoName').value = slug || 'meu-app';
+    }
+    return;
+  }
+  status.innerHTML = `<span class="badge ok">${esc(data.gh_login)}</span> <a href="${esc(data.repo_url)}" target="_blank" rel="noopener">${esc(data.repo)}</a> · branch <code>${esc(data.branch)}</code>`;
+  publish.classList.add('hidden');
+  repoBox.classList.remove('hidden');
+  $('#githubRepoLink').href = data.repo_url;
+  $('#githubRepoMeta').textContent = `${data.open_prs} proposta(s) aberta(s) · ${data.dirty} arquivo(s) local(is) alterado(s) · workflow ${data.workflow ? 'ativo' : 'ausente (rode publish de novo)'}`;
+}
+
+async function loadGithubPrs() {
+  if (!state.current) return;
+  const box = $('#githubPrs');
+  try {
+    const data = await api('/api/github/prs?path=' + encodeURIComponent(state.current.path));
+    if (!data.ok) {
+      box.innerHTML = `<div class="empty-mini">${esc(data.error || 'sem propostas')}</div>`;
+      return;
+    }
+    const prs = data.prs || [];
+    box.innerHTML = prs.length
+      ? prs.map((pr) => `<a class="github-pr" href="${esc(pr.url)}" target="_blank" rel="noopener">
+          <span class="github-pr-num">#${esc(pr.number)}</span>
+          <span class="github-pr-title">${esc(pr.title)}</span>
+          <span class="badge">${esc(pr.state || '')}${pr.mergeStateStatus ? ' · ' + esc(pr.mergeStateStatus) : ''}</span>
+        </a>`).join('')
+      : '<div class="empty-mini">nenhuma proposta aberta</div>';
+  } catch (error) {
+    box.innerHTML = `<div class="empty-mini">${esc(error.message)}</div>`;
+  }
+}
+
+async function publishGithub() {
+  const button = $('#btnGithubPublish');
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Publicando…';
+  const box = $('#githubResult');
+  try {
+    const name = $('#githubRepoName').value.trim();
+    const visibility = $('#githubVisibility').value;
+    const data = await api('/api/github/publish', {
+      method: 'POST',
+      body: JSON.stringify({ name, visibility }),
+    });
+    box.classList.remove('hidden');
+    if (!data.ok) {
+      box.className = 'setup-result fail';
+      box.textContent = '✗ ' + data.error;
+      return;
+    }
+    box.className = 'setup-result ok';
+    box.innerHTML = `✓ Repositório: <a href="${esc(data.url)}" target="_blank" rel="noopener">${esc(data.url)}</a>`;
+    toast('Projeto publicado no GitHub.');
+    await refreshGithub();
+  } catch (error) {
+    box.classList.remove('hidden');
+    box.className = 'setup-result fail';
+    box.textContent = '✗ ' + error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
+async function proposeGithub() {
+  if (!state.current) return;
+  const button = $('#btnGithubPropose');
+  const label = button.textContent;
+  const status = $('#githubProposeStatus');
+  button.disabled = true;
+  status.textContent = 'rodando gate…';
+  const box = $('#githubResult');
+  try {
+    const title = $('#githubPrTitle').value.trim() || `Proposta: ${state.current.name}`;
+    const message = $('#githubPrMessage').value.trim();
+    const data = await api('/api/github/propose', {
+      method: 'POST',
+      body: JSON.stringify({ path: state.current.path, title, message }),
+    });
+    box.classList.remove('hidden');
+    if (!data.ok) {
+      box.className = 'setup-result fail';
+      box.textContent = '✗ ' + (data.error || 'o gate não passou');
+      if (data.gate) renderGate(data.gate);
+      return;
+    }
+    box.className = 'setup-result ok';
+    box.innerHTML = `✓ PR aberto: <a href="${esc(data.url)}" target="_blank" rel="noopener">${esc(data.url)}</a>${data.auto_merge ? ' · auto-merge ativo' : ''}`;
+    toast('Proposta aberta. O gate roda no GitHub.');
+    await loadGithubPrs();
+  } catch (error) {
+    box.classList.remove('hidden');
+    box.className = 'setup-result fail';
+    box.textContent = '✗ ' + error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+    status.textContent = '';
+  }
+}
+
 /* ---------------- eventos ---------------- */
 
 function bind() {
@@ -1117,6 +1272,9 @@ function bind() {
   });
   $('#btnSetup').addEventListener('click', openSetup);
   $('#btnSetupTop').addEventListener('click', openSetup);
+  $('#btnGithub').addEventListener('click', openGithub);
+  $('#btnGithubPublish').addEventListener('click', publishGithub);
+  $('#btnGithubPropose').addEventListener('click', proposeGithub);
   $('#btnSettingsRail').addEventListener('click', openSettings);
   $('#btnOpenSetup').addEventListener('click', () => { closeModal('modalSettings'); openSetup(); });
   $('#btnSetupSave').addEventListener('click', saveSetup);

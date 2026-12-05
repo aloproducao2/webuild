@@ -816,6 +816,44 @@ textarea.input { resize: vertical; }
 .field.inline { flex-direction: row; align-items: center; gap: 8px; margin-bottom: 0; }
 .field.inline .engine-select { max-width: 220px; }
 
+/* ---------- GitHub ---------- */
+
+.github-status {
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 9px 11px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.github-status code { color: var(--text); background: var(--panel-3); border-radius: 5px; padding: 1px 5px; }
+.github-status a, .setup-result a { color: var(--accent); text-decoration: none; }
+.github-status a:hover, .setup-result a:hover { text-decoration: underline; }
+.github-section { margin-bottom: 6px; }
+.github-publish-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: end; }
+.github-publish-row .field { margin-bottom: 10px; }
+.github-prs { display: flex; flex-direction: column; gap: 6px; }
+.github-pr {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 12.5px;
+}
+.github-pr:hover { border-color: rgba(94, 234, 212, 0.4); }
+.github-pr-num { color: var(--faint); font-family: var(--mono); font-size: 11px; }
+.github-pr-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.github-pr .badge { margin-left: auto; }
+
+@media (max-width: 860px) {
+  .github-publish-row { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 1180px) {
   .layout { grid-template-columns: 58px 0 minmax(0, 1fr) 330px; }
   .layout.flyout-open { grid-template-columns: 58px 280px minmax(0, 1fr) 330px; }

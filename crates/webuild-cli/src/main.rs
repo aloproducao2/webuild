@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use webuild_cli::server;
+use webuild_cli::{forge, server};
 use webuild_core::manifest::Manifest;
 use webuild_core::util::run_command;
 use webuild_core::{project, template, Error, Result};
@@ -18,6 +18,10 @@ Uso:
   webuild gate  [--dir <pasta>] [--fast] [--json]
   webuild explain [--dir <pasta>]
   webuild ui    [--root <pasta>] [--port 4317] [--no-open]
+  webuild publish [--name <repo>] [--private]
+  webuild propose [--title "Título"] [--message "Resumo"]
+  webuild prs
+  webuild github
   webuild help | version
 
 Exemplos:
@@ -51,6 +55,10 @@ fn run() -> Result<()> {
         "gate" => cmd_gate(args),
         "explain" => cmd_explain(args),
         "ui" | "serve" => cmd_ui(args),
+        "publish" => cmd_publish(args),
+        "propose" => cmd_propose(args),
+        "prs" => cmd_prs(args),
+        "github" => cmd_github(args),
         "help" | "--help" | "-h" => {
             print!("{}", HELP);
             Ok(())
@@ -80,6 +88,8 @@ const VALUE_FLAGS: &[&str] = &[
     "--port",
     "--root",
     "--command",
+    "--title",
+    "--message",
 ];
 
 fn parse_args(args: Vec<String>) -> Parsed {
@@ -212,6 +222,7 @@ fn cmd_gate(args: Vec<String>) -> Result<()> {
         &root,
         &webuild_gate::GateOptions {
             fast: parsed.flag("fast"),
+            ci: parsed.flag("ci"),
         },
     )?;
     if parsed.flag("json") {
@@ -314,4 +325,93 @@ fn cmd_ui(args: Vec<String>) -> Result<()> {
         port,
         open_browser: !no_open,
     })
+}
+
+fn cmd_github(args: Vec<String>) -> Result<()> {
+    let parsed = parse_args(args);
+    let root = resolve_root(&parsed)?;
+    let status = forge::status(&root);
+    println!("{}", status.render());
+    Ok(())
+}
+
+fn cmd_publish(args: Vec<String>) -> Result<()> {
+    let parsed = parse_args(args);
+    let root = resolve_root(&parsed)?;
+    let name = parsed
+        .value("name")
+        .map(|value| value.to_string())
+        .or_else(|| {
+            root.file_name()
+                .and_then(|name| name.to_str())
+                .map(|name| name.to_string())
+        })
+        .unwrap_or_else(|| "meu-app".to_string());
+    let result = forge::publish(&root, &name, parsed.flag("private"))?;
+    println!(
+        "{} repositório: {}",
+        if result.created { "Criado" } else { "Atualizado" },
+        result.url
+    );
+    println!("repo: {}", result.repo);
+    for warning in &result.warnings {
+        println!("aviso: {}", warning);
+    }
+    println!("\nAgora edite o projeto e rode `webuild propose` para abrir uma proposta.");
+    Ok(())
+}
+
+fn cmd_propose(args: Vec<String>) -> Result<()> {
+    let parsed = parse_args(args);
+    let root = resolve_root(&parsed)?;
+    println!("rodando o gate antes de propor...");
+    let report = webuild_gate::run(
+        &root,
+        &webuild_gate::GateOptions {
+            fast: false,
+            ci: false,
+        },
+    )?;
+    if !report.passed {
+        print!("{}", report.to_human());
+        return Err(Error::new(
+            "o gate não passou; corrija os itens ✗ antes de propor",
+        ));
+    }
+    let title = parsed
+        .value("title")
+        .unwrap_or("Proposta do webuild")
+        .to_string();
+    let message = parsed
+        .value("message")
+        .unwrap_or("Mudança proposta com teste e evidência do gate.");
+    let body = forge::proposal_body(message, &report.to_human());
+    let result = forge::propose(&root, &title, &body)?;
+    println!("PR aberto: {}", result.url);
+    if result.auto_merge {
+        println!("auto-merge habilitado: entra quando o check `gate` passar");
+    }
+    for warning in &result.warnings {
+        println!("aviso: {}", warning);
+    }
+    Ok(())
+}
+
+fn cmd_prs(args: Vec<String>) -> Result<()> {
+    let parsed = parse_args(args);
+    let root = resolve_root(&parsed)?;
+    let prs = forge::list_prs(&root)?;
+    match &prs {
+        webuild_core::json::Json::Arr(items) if !items.is_empty() => {
+            for item in items {
+                let number = item.get("number").and_then(|v| v.as_i64()).unwrap_or(0);
+                let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                let state = item.get("state").and_then(|v| v.as_str()).unwrap_or("");
+                println!("#{} [{}] {} — {}", number, state, title, url);
+            }
+        }
+        _ => println!("nenhuma proposta aberta"),
+    }
+    Ok(())
 }

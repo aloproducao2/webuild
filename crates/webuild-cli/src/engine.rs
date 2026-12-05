@@ -375,7 +375,13 @@ fn execute_tool(
         }
         "run_gate" => {
             let fast = args.get("fast").and_then(|v| v.as_bool()).unwrap_or(false);
-            match webuild_gate::run(state.project, &webuild_gate::GateOptions { fast }) {
+            match webuild_gate::run(
+                state.project,
+                &webuild_gate::GateOptions {
+                    fast,
+                    ci: false,
+                },
+            ) {
                 Ok(report) => {
                     let summary = truncate(&report.to_human(), 3500);
                     emit(EngineEvent::Gate {

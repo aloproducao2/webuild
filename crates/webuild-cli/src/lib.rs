@@ -6,6 +6,7 @@
 
 pub mod agent;
 pub mod engine;
+pub mod forge;
 pub mod http;
 pub mod providers;
 pub mod rooms;

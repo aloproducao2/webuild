@@ -18,6 +18,7 @@ rodar o gate, interpretar falhas e explicar o funcionamento do projeto.
 | `skills/webuild-gate/` | Rodar e interpretar o gate TDD (G1–G7, prova do vermelho) |
 | `skills/webuild-engines/` | Configurar motores de IA por API (DeepSeek, OpenRouter, Claude) e CLI |
 | `skills/webuild-team/` | Equipe de subagentes por área, com delegação e personalidade |
+| `skills/webuild-github/` | Colaboração via GitHub: PR = proposta, gate no CI e auto-merge |
 | `skills/webuild-hub/` | Salas colaborativas ao vivo e link público por túnel Cloudflare |
 | `skills/webuild-broadcast/` | Arquitetura de broadcast ao vivo (herdada do CastDeck) |
 | `skills/webuild-skill-authoring/` | Criar skills baratas, testáveis e organizadas |

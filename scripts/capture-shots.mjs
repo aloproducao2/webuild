@@ -104,6 +104,22 @@ if (shots.includes('team')) {
   await sleep(300);
 }
 
+// GitHub
+if (shots.includes('github')) {
+  await evaluate("document.querySelectorAll('.modal:not(.hidden) [data-close]').forEach((button) => button.click());");
+  await sleep(400);
+  await evaluate("document.querySelector('#btnGithub')?.click()");
+  await sleep(7000);
+  const githubStatusText = await evaluate("document.querySelector('#githubStatus')?.textContent || 'sem elemento'");
+  console.log('github status:', String(githubStatusText).slice(0, 160));
+  const probe = await evaluate("fetch('/api/github').then(r => r.text()).then(t => t.slice(0,160)).catch(e => 'FETCH_ERR ' + e)");
+  console.log('fetch probe:', String(probe).slice(0, 200));
+  await sleep(2000);
+  await shot('ui-github.png');
+  await evaluate("document.querySelector('[data-close=modalGithub]')?.click()");
+  await sleep(300);
+}
+
 // Compartilhar
 if (shots.includes('share')) {
   await evaluate("document.querySelector('#btnShare')?.click()");

@@ -3,11 +3,10 @@
 **Estúdio de apps com TDD.** Uma pessoa descreve o problema, a IA constrói com testes, e o mundo
 melhora o app — só sobe o que passa no gate.
 
-> Status: **v0.4.1 — fundação + motores + colaboração + equipe + app desktop**. CLI, gate com prova
-> do vermelho, app desktop nativo (janela WebView2 com splash), interface simplificada (barra de ícones
-> e painéis expansíveis), assistente de configuração de IA, motores por API (DeepSeek, OpenRouter,
-> Claude), agente CLI, equipe de subagentes e hub colaborativo com link público temporário.
-> O merge colaborativo por propostas é o próximo passo.
+> Status: **v0.5.0 — colaboração via GitHub**. CLI, gate com prova do vermelho (também no CI),
+> app desktop nativo, interface simplificada, assistente de IA, motores por API, equipe de subagentes,
+> hub de salas ao vivo e **GitHub**: publicar, PR = proposta, check `gate` obrigatório e auto-merge.
+> O próximo passo é revisão por IA no PR e o gate remoto G4–G7.
 
 ![Interface do webuild](docs/ui.png)
 
@@ -25,14 +24,16 @@ melhora o app — só sobe o que passa no gate.
 | Agente CLI local (Claude Code/Codex/...) via comando configurável | ✅ |
 | Hub colaborativo: salas, chat, gate compartilhado | ✅ |
 | Link público temporário por **túnel Cloudflare** | ✅ |
+| **GitHub**: publicar, proposta = PR, check `gate` obrigatório e auto-merge | ✅ |
+| Gate rodando no GitHub Actions com prova do vermelho contra a base do PR | ✅ |
 | Acesso externo restrito (visitante só vê sala e hub) | ✅ |
 | **Equipe de subagentes** por área, com delegação real (Maestro → especialista) | ✅ |
 | **Assistente de IA**: detecta runtime, CLIs e chaves do ambiente, e testa a conexão | ✅ |
 | Interface simplificada: barra de ícones + painéis expansíveis (arquivos sob demanda) | ✅ |
 | Personalização: apelido, tom divertido/sério, avatares e cores por especialista | ✅ |
-| `webuild-skills/` — 10 skills portáveis + prompt único | ✅ |
+| `webuild-skills/` — 11 skills portáveis + prompt único | ✅ |
 | `kits/broadcast/` — arquitetura de estúdio de live | ✅ documentado |
-| Hub remoto com propostas/fila de merge | ⏳ próximo |
+| Revisão por IA no PR e gate remoto G4–G7 | ⏳ próximo |
 | Android / Tauri / release assinada | ⏳ próximo |
 
 ## Começar
@@ -52,6 +53,11 @@ cd meu-app
 # interface local
 cd ..
 target/release/webuild ui --root .
+
+# publicar no GitHub e abrir uma proposta (PR)
+target/release/webuild publish --name meu-app
+# ...edite o projeto...
+target/release/webuild propose --title "FC-002: adiciona X"
 ```
 
 A interface abre em `http://127.0.0.1:4317` (use `--port` se ocupado).
@@ -191,15 +197,38 @@ O servidor detecta o acesso externo por IP, cabeçalhos de proxy e `Host`.
 Requisito: [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
 no PATH ou em `~/.webuild/bin/`. Sem ele, a interface avisa e o resto continua funcionando.
 
-## Interface
+## Colaboração via GitHub
 
-A interface é um harness local (HTML/CSS/JS embutidos, servidos pelo binário Rust):
+O caminho mais fácil para colaboração durável: **GitHub como forge**, com o gate obrigatório no PR.
 
-- **chat** com o motor ativo, com streaming de passos e ferramentas;
-- **arquivos** e **specs** do projeto;
-- **gate ao vivo**, com detalhe de cada porta;
-- **criar app** em formulário (nome + problema);
-- **motores** (API/CLI), **compartilhar** (sala + túnel) e **diagnóstico**.
+![GitHub no webuild](docs/ui-github.png)
+
+```sh
+webuild publish --name meu-app      # cria o repo, envia o código e gera o workflow
+webuild propose --title "FC-002: adiciona X"   # roda o gate, abre o PR e liga o auto-merge
+webuild prs                        # propostas abertas
+webuild github                     # status: login, repo, branch, pendências
+```
+
+Como funciona:
+
+1. **PR = proposta** — diff + spec citada + relatório do gate local vão no corpo.
+2. **GitHub Actions** roda `webuild gate --ci` (Windows runner, binário baixado de `webuild-bin`).
+   O modo CI compara com o merge-base do PR e roda a prova do vermelho contra a versão anterior — teste
+   de fachada não passa.
+3. O check se chama **`gate`** e é obrigatório pela branch protection.
+4. **Auto-merge** squash entra sozinho quando o check fica verde.
+
+Segurança: o workflow tem só leitura, não usa suas chaves de IA e não roda `pull_request_target`.
+Suas chaves continuam locais, em `~/.webuild/settings.json`.
+
+Limitações honestas: CI roda em Windows (Linux/macOS depois); revisão por IA no PR e teste manual de
+áreas sensíveis viram checks no próximo passo; conta GitHub é necessária (as salas + túnel continuam
+para colaboração ao vivo sem conta).
+
+Exemplo real gerado por este fluxo:
+[aloproducao2/webuild-github-demo](https://github.com/aloproducao2/webuild-github-demo) — PR #1 com
+`gate` verde e auto-merge.
 
 ## Skills portáveis (`webuild-skills/`)
 
@@ -210,6 +239,7 @@ Habilidades para copiar e colar nas IAs:
 - `webuild-broadcast` — arquitetura de live local-first;
 - `webuild-engines` — configurar e usar motores por API/CLI;
 - `webuild-team` — equipe de subagentes, delegação e personalidade;
+- `webuild-github` — publicar, propostas como PR, gate no CI e auto-merge;
 - `webuild-hub` — salas colaborativas e link público com túnel;
 - `webuild-skill-authoring` — criar skills baratas e testáveis;
 - `webuild-release` / `webuild-public-mirror` — publicar sem vazar;
@@ -234,6 +264,7 @@ crates/
                   ├── agent.rs      agente CLI local
                   ├── engine.rs     loop de ferramentas (motores por API)
                   ├── providers.rs  OpenAI-compatível e Anthropic
+                  ├── forge.rs      GitHub: publish, propose, PRs
                   ├── team.rs       equipe de subagentes e delegação
                   ├── http.rs       transporte HTTP via curl
                   ├── settings.rs   motores e chaves locais

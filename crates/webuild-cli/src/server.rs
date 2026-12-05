@@ -20,6 +20,7 @@ use webuild_core::{project, scan, template};
 
 use crate::agent::{self, AgentEvent};
 use crate::engine::{self, EngineEvent};
+use crate::forge;
 use crate::providers;
 use crate::rooms::{Room, RoomStore};
 use crate::settings::{self, Engine, Settings};
@@ -229,6 +230,10 @@ fn route(
         ("POST", "/api/gate") => api_gate(stream, req, state),
         ("GET", "/api/agents") => api_agents(stream),
         ("GET", "/api/team") => api_team(stream),
+        ("GET", "/api/github") => api_github_status(stream, state),
+        ("POST", "/api/github/publish") => api_github_publish(stream, req, state),
+        ("POST", "/api/github/propose") => api_github_propose(stream, req, state),
+        ("GET", "/api/github/prs") => api_github_prs(stream, req, state),
         ("POST", "/api/prompt") => api_prompt(stream, req, state),
         ("POST", "/api/agent") => api_agent(stream, req, state),
         ("GET", "/api/settings") => api_settings_get(stream, state),
@@ -451,8 +456,14 @@ fn api_gate(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Res
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
     let root = resolve_project(state, path)?;
-    let report = webuild_gate::run(&root, &webuild_gate::GateOptions { fast })
-        .map_err(|e| e.message)?;
+    let report = webuild_gate::run(
+        &root,
+        &webuild_gate::GateOptions {
+            fast,
+            ci: false,
+        },
+    )
+    .map_err(|e| e.message)?;
     respond_json(stream, 200, &report.to_json())
 }
 
@@ -485,6 +496,164 @@ fn api_team(stream: &mut TcpStream) -> Result<(), String> {
         ("default", Json::str("maestro")),
     ]);
     respond_json(stream, 200, &body)
+}
+
+fn api_github_status(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(), String> {
+    respond_json(stream, 200, &forge::status(&state.root))
+}
+
+fn api_github_publish(
+    stream: &mut TcpStream,
+    req: &Request,
+    state: &Arc<AppState>,
+) -> Result<(), String> {
+    let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
+    let name = body
+        .get("name")
+        .and_then(|value| value.as_str())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            state
+                .root
+                .file_name()
+                .and_then(|name| name.to_str())
+                .map(|name| name.to_string())
+        })
+        .unwrap_or_else(|| "meu-app".to_string());
+    let private = body
+        .get("visibility")
+        .and_then(|value| value.as_str())
+        .map(|value| value == "private")
+        .unwrap_or(false);
+    match forge::publish(&state.root, &name, private) {
+        Ok(result) => {
+            let warnings: Vec<Json> = result
+                .warnings
+                .iter()
+                .cloned()
+                .map(Json::Str)
+                .collect();
+            let body = Json::obj(vec![
+                ("ok", Json::Bool(true)),
+                ("url", Json::str(result.url)),
+                ("repo", Json::str(result.repo)),
+                ("created", Json::Bool(result.created)),
+                ("warnings", Json::Arr(warnings)),
+            ]);
+            respond_json(stream, 200, &body)
+        }
+        Err(error) => {
+            let body = Json::obj(vec![
+                ("ok", Json::Bool(false)),
+                ("error", Json::str(error.message)),
+            ]);
+            respond_json(stream, 200, &body)
+        }
+    }
+}
+
+fn api_github_propose(
+    stream: &mut TcpStream,
+    req: &Request,
+    state: &Arc<AppState>,
+) -> Result<(), String> {
+    let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
+    let path = body
+        .get("path")
+        .and_then(|value| value.as_str())
+        .ok_or_else(|| "informe o `path` do projeto".to_string())?;
+    let root = resolve_project(state, path)?;
+    let title = body
+        .get("title")
+        .and_then(|value| value.as_str())
+        .unwrap_or("Proposta do webuild")
+        .trim()
+        .to_string();
+    let message = body
+        .get("message")
+        .and_then(|value| value.as_str())
+        .unwrap_or("Mudança proposta com teste e evidência do gate.")
+        .trim()
+        .to_string();
+
+    let report = webuild_gate::run(
+        &root,
+        &webuild_gate::GateOptions {
+            fast: false,
+            ci: false,
+        },
+    )
+    .map_err(|e| e.message)?;
+    if !report.passed {
+        let body = Json::obj(vec![
+            ("ok", Json::Bool(false)),
+            ("gate", report.to_json()),
+            (
+                "error",
+                Json::str("o gate não passou; corrija antes de propor".to_string()),
+            ),
+        ]);
+        return respond_json(stream, 200, &body);
+    }
+
+    let body_text = forge::proposal_body(&message, &report.to_human());
+    match forge::propose(&root, &title, &body_text) {
+        Ok(result) => {
+            let warnings: Vec<Json> = result
+                .warnings
+                .iter()
+                .cloned()
+                .map(Json::Str)
+                .collect();
+            let body = Json::obj(vec![
+                ("ok", Json::Bool(true)),
+                ("url", Json::str(result.url)),
+                (
+                    "number",
+                    match result.number {
+                        Some(number) => Json::num(number as f64),
+                        None => Json::Null,
+                    },
+                ),
+                ("auto_merge", Json::Bool(result.auto_merge)),
+                ("warnings", Json::Arr(warnings)),
+            ]);
+            respond_json(stream, 200, &body)
+        }
+        Err(error) => {
+            let body = Json::obj(vec![
+                ("ok", Json::Bool(false)),
+                ("error", Json::str(error.message)),
+            ]);
+            respond_json(stream, 200, &body)
+        }
+    }
+}
+
+fn api_github_prs(
+    stream: &mut TcpStream,
+    req: &Request,
+    state: &Arc<AppState>,
+) -> Result<(), String> {
+    let path = req
+        .query("path")
+        .ok_or_else(|| "parâmetro `path` obrigatório".to_string())?;
+    let root = resolve_project(state, path)?;
+    match forge::list_prs(&root) {
+        Ok(prs) => respond_json(
+            stream,
+            200,
+            &Json::obj(vec![("prs", prs), ("ok", Json::Bool(true))]),
+        ),
+        Err(error) => {
+            let body = Json::obj(vec![
+                ("ok", Json::Bool(false)),
+                ("error", Json::str(error.message)),
+            ]);
+            respond_json(stream, 200, &body)
+        }
+    }
 }
 
 fn api_settings_get(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(), String> {
@@ -1100,8 +1269,14 @@ fn api_room_dynamic(
                 }
             };
             let project_path = PathBuf::from(&snapshot);
-            let report = webuild_gate::run(&project_path, &webuild_gate::GateOptions { fast: false })
-                .map_err(|e| e.message)?;
+            let report = webuild_gate::run(
+                &project_path,
+                &webuild_gate::GateOptions {
+                    fast: false,
+                    ci: false,
+                },
+            )
+            .map_err(|e| e.message)?;
             let summary = truncate(&report.to_human(), 4000);
             if let Ok(mut rooms) = state.rooms.lock() {
                 rooms.set_gate(room_id, report.passed, summary.clone());

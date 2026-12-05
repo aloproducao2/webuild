@@ -37,6 +37,7 @@
       <button class="rail-btn" data-panel="specs" title="Especificações">📋</button>
       <button class="rail-btn" data-panel="team" title="Equipe de especialistas">👥</button>
       <div class="rail-gap"></div>
+      <button class="rail-btn" id="btnGithub" title="GitHub: publicar e propostas">🐙</button>
       <button class="rail-btn" id="btnSetup" title="Assistente de IA">✨</button>
       <button class="rail-btn" id="btnSettingsRail" title="Motores e configurações">⚙️</button>
       <div class="rail-foot">
@@ -114,6 +115,58 @@
       </div>
     </aside>
   </main>
+</div>
+
+<!-- GitHub -->
+<div id="modalGithub" class="modal hidden">
+  <div class="modal-box wide">
+    <div class="modal-head"><h2>🐙 GitHub</h2><button class="icon-btn" data-close="modalGithub">✕</button></div>
+    <p class="modal-sub">Publique o projeto para colaboração durável: PR = proposta, check obrigatório do gate e auto-merge quando passa.</p>
+    <div id="githubStatus" class="github-status">verificando…</div>
+
+    <div id="githubPublish" class="github-section hidden">
+      <div class="setup-section-title">Publicar projeto</div>
+      <div class="github-publish-row">
+        <label class="field">Nome do repositório
+          <input id="githubRepoName" class="input mono" placeholder="meu-app" autocomplete="off">
+        </label>
+        <label class="field inline">Visibilidade
+          <select id="githubVisibility" class="engine-select">
+            <option value="public">Público</option>
+            <option value="private">Privado</option>
+          </select>
+        </label>
+        <button id="btnGithubPublish" class="btn primary">Publicar</button>
+      </div>
+      <p class="hint">Cria o repositório, envia o código e configura o check obrigatório <b>gate</b>.</p>
+    </div>
+
+    <div id="githubRepoBox" class="github-section hidden">
+      <div class="row">
+        <a id="githubRepoLink" class="btn ghost" target="_blank" rel="noopener">Abrir repositório</a>
+        <span id="githubRepoMeta" class="hint"></span>
+      </div>
+      <div class="setup-section-title">Propor mudanças</div>
+      <label class="field">Título
+        <input id="githubPrTitle" class="input" placeholder="Ex.: FC-002 adiciona a soma" autocomplete="off">
+      </label>
+      <label class="field">Resumo
+        <textarea id="githubPrMessage" class="input" rows="2" placeholder="O que muda e por quê. O diff e o relatório do gate entram sozinhos."></textarea>
+      </label>
+      <div class="row">
+        <button id="btnGithubPropose" class="btn primary">Rodar gate e propor</button>
+        <span id="githubProposeStatus" class="hint"></span>
+      </div>
+    </div>
+
+    <div class="setup-section-title">Propostas abertas</div>
+    <div id="githubPrs" class="github-prs"><div class="empty-mini">—</div></div>
+
+    <div id="githubResult" class="setup-result hidden"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" data-close="modalGithub">Fechar</button>
+    </div>
+  </div>
 </div>
 
 <!-- equipe de especialistas -->

@@ -62,3 +62,9 @@ Para colaboração em tempo real (conversa, acompanhar o gate e opinar durante a
 do webuild: o anfitrião cria uma sala com link público temporário (túnel Cloudflare) e os convidados
 participam pelo navegador. O detalhamento está na skill `webuild-hub`. Lembre: visitantes **não** têm
 acesso a chaves, arquivos ou configurações — só à sala.
+
+## Colaboração durável no GitHub
+
+Para contribuições que ficam (histórico, revisão, gate obrigatório), use o fluxo do GitHub descrito na
+skill `webuild-github`: `webuild publish`, `webuild propose`, PR = proposta, check `gate` no Actions e
+auto-merge. O gate local e o do CI são o mesmo: não há atalho.
