@@ -1,294 +1,199 @@
-# webuild
+<p align="center">
+  <img src="docs/ui-desktop.png" alt="webuild desktop studio" width="720" />
+</p>
 
-**Estúdio de apps com TDD.** Uma pessoa descreve o problema, a IA constrói com testes, e o mundo
-melhora o app — só sobe o que passa no gate.
+<h1 align="center">webuild</h1>
 
-> Status: **v0.5.0 — colaboração via GitHub**. CLI, gate com prova do vermelho (também no CI),
-> app desktop nativo, interface simplificada, assistente de IA, motores por API, equipe de subagentes,
-> hub de salas ao vivo e **GitHub**: publicar, PR = proposta, check `gate` obrigatório e auto-merge.
-> O próximo passo é revisão por IA no PR e o gate remoto G4–G7.
+<p align="center"><strong>Describe the app. Any AI builds it. Tests decide what ships.</strong></p>
 
-![Interface do webuild](docs/ui.png)
+<p align="center">
+  <a href="https://github.com/aloproducao2/webuild/actions/workflows/ci.yml"><img src="https://github.com/aloproducao2/webuild/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/aloproducao2/webuild/releases"><img src="https://img.shields.io/github/v/release/aloproducao2/webuild?color=5eead4" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT" />
+  <img src="https://img.shields.io/badge/rust-1.75%2B-b7410e?logo=rust" alt="Rust" />
+  <img src="https://img.shields.io/badge/platform-Windows-0078D6?logo=windows" alt="Windows" />
+  <img src="https://img.shields.io/badge/AI--native-agents%20welcome-818cf8" alt="AI-native" />
+</p>
 
-## O que já funciona
+**webuild is an AI-native app studio with a TDD gate.** You describe the problem; any AI engine
+(DeepSeek, OpenRouter, Claude, Claude Code, Codex) builds the app with tests; and nothing reaches
+`main` unless it passes a verifiable gate.
 
-| Recurso | Estado |
+The AI era does not need more code generators. It needs a **trust layer** for the code they produce.
+webuild is that layer: spec IDs, tests written first, a red-proof check that rejects placeholder tests,
+and a GitHub workflow where the same gate is a required status check.
+
+```text
+idea → spec (FC-001) → failing test (@spec: FC-001) → implementation → gate → merge
+```
+
+## Why webuild
+
+AI can write a whole app in minutes. What it cannot do is **prove** the app works, avoid regressions,
+or coordinate with other people and other AIs safely.
+
+- **Quality is enforced, not promised.** The gate runs real tests, checks every spec ID is covered,
+  and re-runs new tests against the previous code. If a test passes without the implementation, it is
+  rejected — even if an AI wrote it.
+- **Bring your own AI.** Local-first by default. Use API engines or a CLI agent; keys never leave your
+  machine.
+- **Collaboration that scales.** A Pull Request is a proposal. GitHub Actions runs the gate. The
+  required `gate` check plus auto-merge means only green changes land.
+- **Built for humans who are not developers.** A desktop app, plain-language setup, a team of
+  specialists, and no terminal required.
+
+## Features
+
+| | |
 |---|---|
-| **App desktop nativo** (`dist\webuild-app.exe`) — janela própria, splash e servidor embutido | ✅ |
-| Executável Windows x64 estático (`dist\webuild.exe`, CLI) | ✅ |
-| `webuild new` — cria projeto com spec, teste e docs | ✅ |
-| `webuild gate` — G1 testes, G2 spec × testes, G3 prova do vermelho | ✅ |
-| `webuild explain` — mapa do projeto | ✅ |
-| `webuild ui` — interface local (chat + arquivos + gate) | ✅ |
-| Motores por API: **DeepSeek**, **OpenRouter**, **Claude (Anthropic)** com loop de ferramentas | ✅ |
-| Agente CLI local (Claude Code/Codex/...) via comando configurável | ✅ |
-| Hub colaborativo: salas, chat, gate compartilhado | ✅ |
-| Link público temporário por **túnel Cloudflare** | ✅ |
-| **GitHub**: publicar, proposta = PR, check `gate` obrigatório e auto-merge | ✅ |
-| Gate rodando no GitHub Actions com prova do vermelho contra a base do PR | ✅ |
-| Acesso externo restrito (visitante só vê sala e hub) | ✅ |
-| **Equipe de subagentes** por área, com delegação real (Maestro → especialista) | ✅ |
-| **Assistente de IA**: detecta runtime, CLIs e chaves do ambiente, e testa a conexão | ✅ |
-| Interface simplificada: barra de ícones + painéis expansíveis (arquivos sob demanda) | ✅ |
-| Personalização: apelido, tom divertido/sério, avatares e cores por especialista | ✅ |
-| `webuild-skills/` — 11 skills portáveis + prompt único | ✅ |
-| `kits/broadcast/` — arquitetura de estúdio de live | ✅ documentado |
-| Revisão por IA no PR e gate remoto G4–G7 | ⏳ próximo |
-| Android / Tauri / release assinada | ⏳ próximo |
+| **Desktop studio** | Native window (WebView2) with splash, embedded local server, no console. |
+| **TDD gate** | G1 tests · G2 spec coverage · G3 red-proof (tests must fail on the base). |
+| **AI engines** | DeepSeek, OpenRouter, Claude (Anthropic API) and CLI agents like Claude Code. |
+| **Agent team** | 9 specialists (Maestro, Builder, Tester, Critic, Architect, Designer, Streamer, Narrator, Guardian) with real delegation. |
+| **AI setup assistant** | Detects runtimes, CLIs and API keys, then tests the connection. |
+| **GitHub collaboration** | `publish`, PR = proposal, required `gate` check in Actions, auto-merge. |
+| **Live rooms** | Share a temporary public link (Cloudflare tunnel) for real-time co-building. |
+| **Skills for AIs** | Portable `SKILL.md` packs so any agent can learn the method. |
+| **Local-first** | Projects are plain git repos; everything works offline. |
 
-## Começar
+## Screenshots
 
-```sh
-# build (Rust 1.75+; sem dependências externas; usa curl do sistema para HTTP)
-cargo build --release
+| Studio | AI setup |
+|---|---|
+| ![Studio](docs/ui.png) | ![Setup](docs/ui-setup.png) |
 
-# criar um app
-target/release/webuild new meu-app --name "Meu App" --summary "Resolve X."
+| Agent team | GitHub collaboration |
+|---|---|
+| ![Team](docs/ui-team.png) | ![GitHub](docs/ui-github.png) |
 
-# testar e rodar o gate
+> The UI is currently in Brazilian Portuguese; English i18n is on the roadmap.
+
+## Quick start
+
+Download the latest Windows build from [Releases](https://github.com/aloproducao2/webuild/releases):
+
+- **`webuild-app.exe`** — the desktop studio. Double-click it; the AI setup assistant opens on first run.
+- **`webuild.exe`** — the CLI for terminals.
+
+```powershell
+# create a project
+webuild new meu-app --name "My App" --summary "Solves a real problem."
+
+# work with tests + gate
 cd meu-app
-../target/release/webuild test
-../target/release/webuild gate
+..\webuild.exe gate
 
-# interface local
-cd ..
-target/release/webuild ui --root .
-
-# publicar no GitHub e abrir uma proposta (PR)
-target/release/webuild publish --name meu-app
-# ...edite o projeto...
-target/release/webuild propose --title "FC-002: adiciona X"
+# publish to GitHub and propose a change
+..\webuild.exe publish --name meu-app
+..\webuild.exe propose --title "FC-002: add search"
 ```
 
-A interface abre em `http://127.0.0.1:4317` (use `--port` se ocupado).
+### Build from source
 
-**No Windows, sem terminal:**
-- duplo clique em **`dist\webuild-app.exe`** → abre o **app desktop** (janela própria, com splash e
-  título "webuild — rodando"; o servidor embutido para quando você fecha a janela);
-- ou duplo clique em **`iniciar-webuild.bat`** → o mesmo app, usando a pasta do repositório como raiz
-  de projetos;
-- **`dist\webuild.exe`** continua sendo o CLI para terminal (`new`, `gate`, `ui`, ...).
+Requires Rust 1.75+ and Windows for the desktop app (WebView2 runtime is included with modern Edge).
 
-Na primeira vez, o **assistente ✨** abre sozinho para configurar a sua IA (ver abaixo).
-
-O `.exe` é **estático** (não depende de runtime VC++) e **não é assinado**: o SmartScreen pode pedir
-"Mais informações → Executar assim mesmo". Para o link público de colaboração, o `cloudflared` precisa
-estar no PATH ou em `%USERPROFILE%\.webuild\bin\`.
-
-## App desktop
-
-`dist\webuild-app.exe` é o programa de verdade: janela nativa (WebView2), splash "Preparando seu
-estúdio…", título "webuild — rodando" e o servidor embutido — sem console e sem abrir navegador.
-Ao fechar a janela, tudo encerra.
-
-![App desktop do webuild](docs/ui-desktop.png)
-
-Requisito: Windows 10/11 com o runtime **WebView2** (já vem com o Edge moderno). Se faltar, instale em
-<https://developer.microsoft.com/microsoft-edge/webview2/>.
-
-## Assistente de configuração de IA
-
-O webuild não assume que você já tem tudo instalado. O assistente **✨** (abre na primeira vez ou pelo
-botão ✨) faz três coisas:
-
-1. **Verifica o computador**: runtime do app, Git, curl, Node, cloudflared e agentes CLI (Claude Code,
-   Codex, Gemini...), com dica de instalação para o que faltar.
-2. **Aproveita o que você já tem**: se existir `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY` ou
-   `ANTHROPIC_API_KEY` no ambiente, o motor correspondente já fica pronto — sem colar chave de novo.
-3. **Testa a conexão**: um pedido mínimo ao motor escolhido, mostrando "respondeu em X ms" ou o erro
-   exato (chave inválida, modelo errado, CLI ausente).
-
-![Assistente de configuração de IA](docs/ui-setup.png)
-
-Sem nenhuma IA configurada, a interface continua funcionando em **modo manual** (gera o prompt para
-colar no seu agente e depois rodar o gate).
-
-## Interface
-
-A interface é um harness local (HTML/CSS/JS embutidos, servidos pelo binário Rust) desenhado para não
-assustar:
-
-- **barra de ícones** à esquerda: projetos, arquivos, especificações e equipe. Cada painel abre só
-  quando você clica (e fecha de novo) — **os arquivos não ficam à mostra por padrão**;
-- **chat** com o motor ativo, streaming de passos/ferramentas e delegação para especialistas;
-- **gate ao vivo** (lateral direita), com o detalhe de cada porta;
-- **criar app** em formulário simples (nome + problema);
-- **compartilhar** (sala + túnel), **assistente de IA** ✨ e configurações ⚙ no topo.
-
-## O gate em 30 segundos
-
-```
-✓ G1 Testes            — o comando de teste do projeto passa
-✓ G2 Comportamento     — todo ID de spec tem teste com @spec:, e vice-versa
-✓ G3 Prova do vermelho — os testes novos FALHAM na versão anterior
-– G4–G7                — deriva, revisão independente, segurança e humano (no hub)
+```powershell
+git clone https://github.com/aloproducao2/webuild
+cd webuild
+cargo build --release
+# CLI:        target/release/webuild.exe
+# Desktop:    target/release/webuild-app.exe
 ```
 
-A prova do vermelho impede teste de fachada: o gate copia os testes novos para uma worktree do commit
-anterior e roda. Se passarem sem a implementação, a proposta é reprovada.
+## How the gate works
 
-## Motores de IA
+Every behavior needs an ID in `spec/` and a test that cites it:
 
-Configuração em **⚙ → Motores de IA**. A chave fica só neste computador
-(`~/.webuild/settings.json`), nunca é devolvida pela API (só mascarada) e vai apenas para o próprio
-provedor.
+```rust
+// @spec: FC-002
+#[test]
+fn adds_two_numbers() {
+    assert_eq!(somar(2, 3), 5);
+}
+```
 
-| Motor | Tipo | Padrão |
+| Gate | What it checks |
+|---|---|
+| **G1** | The project's test command passes. |
+| **G2** | Every spec ID has a test, every `@spec:` maps to a real ID, no untagged test files. |
+| **G3** | New tests **fail** against the previous commit (red-proof). A test that passes without the code proves nothing. |
+| G4–G7 | Spec drift, independent AI review, security/licensing, human approval — next in the roadmap. |
+
+In GitHub Actions the same binary runs `webuild gate --ci`, comparing the PR against its merge base.
+The check is named `gate` and is required before merge.
+
+## GitHub-native collaboration
+
+```text
+webuild publish   → creates the repo, pushes code, adds the workflow, enables auto-merge
+webuild propose   → runs the gate, opens a PR with evidence, arms auto-merge
+```
+
+- **PR = proposal** (diff + spec ID + gate report).
+- The workflow has **read-only** repository permissions, no AI keys and never uses `pull_request_target`.
+- The `gate` status check is enforced by branch protection; auto-merge squash lands green PRs.
+- See a real example: [webuild-github-demo PR #1](https://github.com/aloproducao2/webuild-github-demo/pull/1).
+
+## AI engines
+
+| Engine | Type | Default |
 |---|---|---|
-| DeepSeek | API OpenAI-compatível | `https://api.deepseek.com`, `deepseek-chat` |
-| OpenRouter | API OpenAI-compatível | `https://openrouter.ai/api/v1` |
-| Claude (Anthropic) | API Messages | `https://api.anthropic.com`, `claude-sonnet-4-5` |
-| Claude Code / CLI | processo local | `claude -p "{prompt}"` (ou outro) |
+| DeepSeek | OpenAI-compatible API | `deepseek-chat` |
+| OpenRouter | OpenAI-compatible API | any model on OpenRouter |
+| Claude | Anthropic Messages API | `claude-sonnet-4-5` |
+| Claude Code / Codex / any CLI | local process | configurable command |
 
-O motor por API roda um **loop de ferramentas** dentro do projeto: listar arquivos, ler, escrever e
-rodar o gate. O comportamento é o mesmo do método: spec com ID, teste primeiro com `@spec:`, implementação,
-gate. O stream de progresso aparece no chat (passo, ferramenta usada, resultado do gate).
+Configuration is local (`~/.webuild/settings.json`); the API only ever returns masked keys. Environment
+variables (`DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`) are detected automatically.
 
-![Motores de IA](docs/ui-engines.png)
+## Architecture
 
-Sem chave configurada, a interface continua funcionando em **modo manual**: gera o prompt completo para
-você colar no seu agente, e depois você roda o gate.
+| Crate / folder | Purpose |
+|---|---|
+| `crates/webuild-core` | Manifest, project scaffold, spec/test scanning, JSON, reports. |
+| `crates/webuild-gate` | Test runner, spec coverage, red-proof (local + CI). |
+| `crates/webuild-cli` | CLI, local HTTP server, UI assets, AI engines, team, rooms, tunnel, GitHub forge. |
+| `crates/webuild-desktop` | Native desktop shell (tao + wry/WebView2) with embedded server. |
+| `kits/broadcast` | Reference architecture for a live-streaming kit. |
+| `webuild-skills/` | Portable agent skills and a single copy-paste prompt. |
+| `examples/demo-app` | A minimal project with a passing gate. |
 
-## Equipe de subagentes (com personalidade)
+The CLI has **zero third-party Rust dependencies**; HTTP calls use the system `curl`. The desktop
+shell adds `tao`/`wry` for WebView2.
 
-O webuild não tem "um agente genérico": tem um time. Cada especialista tem área, emoji, cor e jeito
-próprio — e o **Maestro** delega para quem entende do assunto.
+## Roadmap
 
-| | Especialista | Área | Jeito |
-|---|---|---|---|
-| 🎛️ | **Maestro** | coordenação | "Bora montar o time?" |
-| 🔧 | **Construtor** | implementação | "Menos código, mais funcionando." |
-| 🧪 | **Testador** | testes e TDD | "Se não falha antes, não vale." |
-| 🧐 | **Crítico** | revisão | "Eu não vi a conversa. Prove." |
-| 📐 | **Arquiteto** | arquitetura e spec | "A menor estrutura que resolve." |
-| 🎨 | **Designer** | interface e experiência | "Se a pessoa precisa de manual, o design falhou." |
-| 📡 | **Streamer** | áudio, vídeo e live | "Latência baixa, convidado feliz." |
-| 📖 | **Narrador** | documentação e skills | "Se ninguém entende, não está pronto." |
-| 🛡️ | **Guardião** | segurança e licenças | "Chave no código? Nem pensar." |
+See [ROADMAP.md](ROADMAP.md). Highlights:
 
-No chat, a barra de avatares escolhe com quem falar. O Maestro pode chamar `ask_specialist` e o
-subagente aparece no stream (assumiu → passos → conclusão). Um especialista não delega de novo, e cada
-tarefa tem no máximo 3 delegações.
+- [ ] AI review inside PRs (fresh-context reviewers as a required check)
+- [ ] Manual-test areas as a blocking check
+- [ ] Linux and macOS builds; mobile later
+- [ ] BroadcastKit MVP (WebRTC guests + compositor + RTMP)
+- [ ] Signed installers and auto-update
 
-![Equipe de especialistas](docs/ui-team.png)
-![Delegação do Maestro para o Testador](docs/ui-chat.png)
+## Contributing
 
-**Personalização:** em **👥 Equipe**, defina seu apelido e alterne entre **tom divertido** (humor leve e
-emojis) e **sério**. O TDD não muda: spec, teste e gate continuam iguais — o que muda é o jeito de
-trabalhar com você.
-
-## Colaboração e link público
-
-O botão **Compartilhar** cria uma **sala pública temporária** e um túnel Cloudflare sob demanda:
-
-1. A sala mostra projeto, resumo, IDs de spec, mensagens e o status do gate.
-2. Quem receber o link entra pelo navegador, escolhe um nome e conversa.
-3. O anfitrião vê as mensagens na interface, pode levar o contexto da sala para o motor e rodar o gate.
-4. Ao clicar **Encerrar link**, o túnel é derrubado — o link deixa de existir.
-
-![Compartilhar](docs/ui-share.png)
-
-**Segurança do acesso externo:** visitantes do túnel só acessam `/room/<id>`, `/hub` e as rotas da
-sala. Configurações, chaves, projetos, arquivos, gate e agentes respondem `403` para quem vem de fora.
-O servidor detecta o acesso externo por IP, cabeçalhos de proxy e `Host`.
-
-![Sala colaborativa](docs/ui-room.png)
-
-Requisito: [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
-no PATH ou em `~/.webuild/bin/`. Sem ele, a interface avisa e o resto continua funcionando.
-
-## Colaboração via GitHub
-
-O caminho mais fácil para colaboração durável: **GitHub como forge**, com o gate obrigatório no PR.
-
-![GitHub no webuild](docs/ui-github.png)
+Contributions from **humans and AIs** are welcome. The rule is the same for everyone: a spec ID, a
+failing test first, and a green gate. Read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```sh
-webuild publish --name meu-app      # cria o repo, envia o código e gera o workflow
-webuild propose --title "FC-002: adiciona X"   # roda o gate, abre o PR e liga o auto-merge
-webuild prs                        # propostas abertas
-webuild github                     # status: login, repo, branch, pendências
+cargo test             # 32 tests, no network needed
+cargo build            # build everything
+cargo run -p webuild-cli -- gate --dir examples/demo-app
 ```
 
-Como funciona:
+## Security
 
-1. **PR = proposta** — diff + spec citada + relatório do gate local vão no corpo.
-2. **GitHub Actions** roda `webuild gate --ci` (Windows runner, binário baixado de `webuild-bin`).
-   O modo CI compara com o merge-base do PR e roda a prova do vermelho contra a versão anterior — teste
-   de fachada não passa.
-3. O check se chama **`gate`** e é obrigatório pela branch protection.
-4. **Auto-merge** squash entra sozinho quando o check fica verde.
+Local-first, bring-your-own-key, read-only CI. See [SECURITY.md](SECURITY.md) for the threat model and
+how to report a vulnerability.
 
-Segurança: o workflow tem só leitura, não usa suas chaves de IA e não roda `pull_request_target`.
-Suas chaves continuam locais, em `~/.webuild/settings.json`.
+## License
 
-Limitações honestas: CI roda em Windows (Linux/macOS depois); revisão por IA no PR e teste manual de
-áreas sensíveis viram checks no próximo passo; conta GitHub é necessária (as salas + túnel continuam
-para colaboração ao vivo sem conta).
+MIT — see [LICENSE](LICENSE).
 
-Exemplo real gerado por este fluxo:
-[aloproducao2/webuild-github-demo](https://github.com/aloproducao2/webuild-github-demo) — PR #1 com
-`gate` verde e auto-merge.
+## Acknowledgements
 
-## Skills portáveis (`webuild-skills/`)
-
-Habilidades para copiar e colar nas IAs:
-
-- `webuild-builder` — criar e evoluir apps pelo método;
-- `webuild-gate` — rodar e interpretar o gate;
-- `webuild-broadcast` — arquitetura de live local-first;
-- `webuild-engines` — configurar e usar motores por API/CLI;
-- `webuild-team` — equipe de subagentes, delegação e personalidade;
-- `webuild-github` — publicar, propostas como PR, gate no CI e auto-merge;
-- `webuild-hub` — salas colaborativas e link público com túnel;
-- `webuild-skill-authoring` — criar skills baratas e testáveis;
-- `webuild-release` / `webuild-public-mirror` — publicar sem vazar;
-- `webuild-collab` — contribuir em projeto coletivo;
-- `prompts/webuild-prompt-unico.md` — tudo em um prompt para IAs sem skills.
-
-Instalação em `webuild-skills/INSTALL.md`.
-
-## Broadcast
-
-`kits/broadcast/` traz a arquitetura herdada do CastDeck: estrela P2P sem SFU, compositor, mesa
-PVW/PGM, saída RTMP/SRT, TURN e túnel, retorno de convidado, legenda em worker separado, e2e e armadilhas.
-
-## Estrutura do repositório
-
-```
-crates/
-  webuild-core/   manifesto, scaffold, specs, testes, JSON, relatórios
-  webuild-gate/   testes, cobertura de spec, prova do vermelho
-  webuild-desktop/ app nativo (janela + splash) que embute o servidor
-  webuild-cli/    CLI + servidor + interface (ui/)
-                  ├── agent.rs      agente CLI local
-                  ├── engine.rs     loop de ferramentas (motores por API)
-                  ├── providers.rs  OpenAI-compatível e Anthropic
-                  ├── forge.rs      GitHub: publish, propose, PRs
-                  ├── team.rs       equipe de subagentes e delegação
-                  ├── http.rs       transporte HTTP via curl
-                  ├── settings.rs   motores e chaves locais
-                  ├── rooms.rs      salas colaborativas
-                  └── tunnel.rs     cloudflared / link público
-kits/broadcast/   arquitetura pronta de estúdio de live
-examples/demo-app/ projeto de exemplo com gate passando
-webuild-skills/   skills portáveis para IAs
-scripts/          mock provider e captura de telas
-PLANO.md          plano de produto e arquitetura (v0.2)
-```
-
-## Desenvolvimento
-
-```sh
-cargo test              # 32 testes: core, gate, http, providers, engine, delegação, equipe, rooms, túnel
-cargo build             # binário em target/debug/webuild
-webuild gate --dir examples/demo-app
-node scripts/mock-provider.mjs 4331   # provedor OpenAI fake para testar o motor sem chave
-```
-
-Sem dependências externas no Rust: o build é rápido e funciona offline (HTTP usa `curl` do sistema).
-
-## Licença
-
-MIT — veja `LICENSE`. O kit de broadcast referencia o CastDeck (AGPL-3.0-only com opção comercial);
-código derivado deve respeitar a licença de origem.
+The gate/review philosophy is inspired by [Elephant-Goldfish Model](https://egm.dev), the agent
+environment ideas of [REA](https://github.com/morluto/rea), the clean-room workflow of
+[Craft Anything](https://github.com/storytold/craft-anything), and the production-tested broadcast
+architecture of [CastDeck](https://github.com/aloproducao2/castdeck-local).
