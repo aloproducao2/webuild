@@ -1,7 +1,7 @@
 ---
 name: webuild-team
 description: Use para trabalhar com a equipe de subagentes do webuild (Maestro, Construtor, Testador, Crítico, Arquiteto, Designer, Streamer, Narrador, Guardião): escolher o especialista certo, delegar tarefas, personalizar apelido e tom divertido. Use também ao configurar prompts de personalidade por área.
-license: MIT
+license: AGPL-3.0-only
 version: 0.3.0
 ---
 

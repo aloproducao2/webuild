@@ -4,6 +4,17 @@ All notable changes to webuild are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] — 2026-12-05
+
+### Changed
+
+- **License is now AGPL-3.0-only**, matching CastDeck. See `LICENSE`.
+- CI workflow downloads the gate binary from the latest **webuild** release; the separate
+  `webuild-bin` repository was removed. `WEBUILD_CLI_URL` still allows custom mirrors.
+- Added **Google Analytics 4** (`G-6B798YQVS1`, same property as CastDeck) with anonymous usage events
+  and an opt-out in Settings. See [docs/PRIVACY.md](docs/PRIVACY.md).
+- Removed the public demo repository; the GitHub flow is documented in the README and skills.
+
 ## [0.6.0] — 2026-12-05
 
 ### Added
@@ -45,7 +56,7 @@ All notable changes to webuild are documented here. The format follows
 
 - Repository presentation, documentation and community files are in English. The Brazilian Portuguese
   README is kept at [README.pt-BR.md](README.pt-BR.md).
-- The gate binary used by CI is distributed from the `webuild-bin` release channel.
+- The gate binary used by CI is distributed from a dedicated release channel.
 
 ## [0.4.1] — 2026-11-23
 

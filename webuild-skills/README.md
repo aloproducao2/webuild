@@ -45,4 +45,4 @@ reprovado pela prova do vermelho — e isso vale para todo mundo, humano ou IA.
 
 ## Licença
 
-MIT. Veja `LICENSE`.
+AGPL-3.0-only. Veja `LICENSE`.

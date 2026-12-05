@@ -1,7 +1,7 @@
 ---
 name: webuild-broadcast
 description: Conhecimento de arquitetura para construir ou evoluir estúdio de live local-first no webuild (BroadcastKit): WebRTC P2P host↔convidado, compositor de cenas, mesa de corte PVW/PGM, saída RTMP via FFmpeg, TURN, túnel, retorno de convidado, legenda em worker. Use ao mexer em chamada, vídeo, áudio, cenas, transmissão ou link de convidado.
-license: MIT
+license: AGPL-3.0-only
 version: 0.1.0
 ---
 

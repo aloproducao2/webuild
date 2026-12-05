@@ -33,6 +33,7 @@ const INDEX_HTML: &str = include_str!("../ui/index.html");
 const STYLE_CSS: &str = include_str!("../ui/style.css");
 const APP_JS: &str = include_str!("../ui/app.js");
 const I18N_JS: &str = include_str!("../ui/i18n.js");
+const ANALYTICS_JS: &str = include_str!("../ui/analytics.js");
 const ROOM_HTML: &str = include_str!("../ui/room.html");
 const ROOM_JS: &str = include_str!("../ui/room.js");
 const HUB_HTML: &str = include_str!("../ui/hub.html");
@@ -161,7 +162,7 @@ fn is_external(peer: Option<SocketAddr>, request: &Request) -> bool {
 fn is_public_route(method: &str, path: &str) -> bool {
     match (method, path) {
         ("GET", "/") | ("GET", "/hub") | ("GET", "/style.css") | ("GET", "/room.js")
-        | ("GET", "/i18n.js") | ("GET", "/favicon.ico") | ("GET", "/api/hub") => true,
+        | ("GET", "/i18n.js") | ("GET", "/analytics.js") | ("GET", "/favicon.ico") | ("GET", "/api/hub") => true,
         ("GET", p) if p.starts_with("/room/") => true,
         ("GET", p) if p.starts_with("/api/room/") => true,
         ("POST", p) if p.starts_with("/api/room/") && p.ends_with("/messages") => true,
@@ -214,6 +215,10 @@ fn route(
         }
         ("GET", "/i18n.js") => {
             send_asset(stream, I18N_JS, "application/javascript");
+            Ok(())
+        }
+        ("GET", "/analytics.js") => {
+            send_asset(stream, ANALYTICS_JS, "application/javascript");
             Ok(())
         }
         ("GET", "/favicon.ico") => {

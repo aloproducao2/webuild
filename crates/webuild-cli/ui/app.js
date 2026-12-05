@@ -42,6 +42,11 @@ function uiLang() {
 
 const TR = (text) => (window.TR ? window.TR(text) : text);
 const TRV = (text, vars) => (window.TRV ? window.TRV(text, vars) : text);
+const track = (name, params) => {
+  if (window.webuildTrack) {
+    try { window.webuildTrack(name, params); } catch { /* nunca quebra o app */ }
+  }
+};
 
 async function api(path, options = {}) {
   let finalPath = path;
@@ -644,6 +649,7 @@ async function runGate(fast = false) {
       body: JSON.stringify({ path: state.current.path, fast }),
     });
     renderGate(report);
+    track('gate_run', { passed: !!report.passed, stages: (report.stages || []).length });
     await refreshCurrent();
     if (state.share.active && state.share.room_id) {
       try {
@@ -1115,6 +1121,7 @@ async function openSetup() {
 }
 
 async function openSettings() {
+  $('#analyticsToggle').checked = localStorage.getItem('webuild.analytics') !== '0';
   await loadSettings();
   renderEngineCards();
   $('#rootPath').value = state.root;
@@ -1228,6 +1235,7 @@ async function publishGithub() {
     }
     box.className = 'setup-result ok';
     box.innerHTML = `✓ Repositório: <a href="${esc(data.url)}" target="_blank" rel="noopener">${esc(data.url)}</a>`;
+    track('publish_github');
     toast('Projeto publicado no GitHub.');
     await refreshGithub();
   } catch (error) {
@@ -1264,6 +1272,7 @@ async function proposeGithub() {
     }
     box.className = 'setup-result ok';
     box.innerHTML = `✓ PR aberto: <a href="${esc(data.url)}" target="_blank" rel="noopener">${esc(data.url)}</a>${data.auto_merge ? ' · auto-merge ativo' : ''}`;
+    track('propose_github', { auto_merge: !!data.auto_merge });
     toast('Proposta aberta. O gate roda no GitHub.');
     await loadGithubPrs();
   } catch (error) {
@@ -1305,6 +1314,14 @@ function bind() {
   $('#btnGithub').addEventListener('click', openGithub);
   $('#btnGithubPublish').addEventListener('click', publishGithub);
   $('#btnGithubPropose').addEventListener('click', proposeGithub);
+
+  const analyticsToggle = $('#analyticsToggle');
+  if (analyticsToggle) {
+    analyticsToggle.addEventListener('change', () => {
+      localStorage.setItem('webuild.analytics', analyticsToggle.checked ? '1' : '0');
+      toast('Preferência de analytics salva. Vale no próximo início.', false);
+    });
+  }
 
   const langSelect = $('#langSelect');
   if (langSelect) {
@@ -1351,6 +1368,7 @@ function bind() {
       const data = await api('/api/projects', { method: 'POST', body: JSON.stringify({ name, summary }) });
       closeModal('modalNew');
       toast('Projeto criado: ' + name);
+      track('project_created');
       await loadProjects();
       if (data.git_warning) toast('Aviso de git: ' + short(data.git_warning, 90), true);
     } catch (error) {
@@ -1447,6 +1465,7 @@ async function init() {
     await refreshShare();
     await loadProjects();
     if (!state.engines.some((engine) => engine.ready)) openSetup();
+    track('app_open', { lang: uiLang(), desktop: /webuild-app/i.test(navigator.userAgent) });
   } catch (error) {
     $('#serverInfo').textContent = 'servidor offline';
     toast('Falha ao falar com o servidor: ' + error.message, true);

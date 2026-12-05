@@ -1,7 +1,7 @@
 ---
 name: webuild-gate
 description: Use para rodar, entender ou depurar o gate TDD do webuild (webuild gate): portas G1–G7, prova do vermelho, cobertura de spec por IDs e mensagens de erro. Use quando um teste falhar, quando a prova do vermelho reprovar, ou antes de propor uma mudança.
-license: MIT
+license: AGPL-3.0-only
 version: 0.1.0
 ---
 

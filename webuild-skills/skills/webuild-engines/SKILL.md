@@ -1,7 +1,7 @@
 ---
 name: webuild-engines
 description: Use ao configurar, escolher ou depurar os motores de IA do webuild na interface (DeepSeek, OpenRouter, Claude/Anthropic API e agentes CLI como Claude Code). Cobre o assistente de configuração, chaves locais e do ambiente, teste de conexão, loop de ferramentas (ler/escrever/rodar gate), custo, erros HTTP e modo manual sem chave.
-license: MIT
+license: AGPL-3.0-only
 version: 0.4.1
 ---
 

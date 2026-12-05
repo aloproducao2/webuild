@@ -1,7 +1,7 @@
 ---
 name: webuild-public-mirror
 description: Use ao espelhar código de um projeto webuild em repositório público de forma limpa e segura: allowlist, nunca "git add .", sanitização de segredos, ZIP de fonte a partir de commit limpo e verificação anônima antes de divulgar.
-license: MIT
+license: AGPL-3.0-only
 version: 0.1.0
 ---
 

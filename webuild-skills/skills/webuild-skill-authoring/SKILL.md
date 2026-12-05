@@ -1,7 +1,7 @@
 ---
 name: webuild-skill-authoring
 description: Use quando for criar, revisar ou organizar skills para IAs de forma barata e testável (formato SKILL.md do webuild/Agent Skills): destilar de uma sessão, limitar tamanho, declarar capabilities, escrever testes da skill e publicar no registry git.
-license: MIT
+license: AGPL-3.0-only
 version: 0.1.0
 ---
 
@@ -27,7 +27,7 @@ skills/normalizar-audio/
 name: normalizar-audio
 description: Use quando o usuário pedir exportar, normalizar ou publicar áudio (WAV/MP3/FLAC) com loudness -14 LUFS.
 version: 0.1.0
-license: MIT
+license: AGPL-3.0-only
 capabilities: [fs:read, fs:write, exec:ffmpeg]
 ---
 

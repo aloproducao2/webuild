@@ -202,6 +202,8 @@
     'Erro no gate': 'Gate error',
     'Gate passou: pronto para propor.': 'Gate passed: ready to propose.',
     'Gate ainda não passou — veja os detalhes.': 'Gate has not passed yet — check the details.',
+    'Compartilhar dados de uso anônimos (Google Analytics)':
+      'Share anonymous usage data (Google Analytics)',
   };
 
   const es = {
@@ -382,6 +384,8 @@
     'Erro no gate': 'Error en el gate',
     'Gate passou: pronto para propor.': 'Gate aprobado: listo para proponer.',
     'Gate ainda não passou — veja os detalhes.': 'El gate aún no pasó — mira los detalles.',
+    'Compartilhar dados de uso anônimos (Google Analytics)':
+      'Compartir datos de uso anónimos (Google Analytics)',
   };
 
   const dict = { en, es }[lang] || {};

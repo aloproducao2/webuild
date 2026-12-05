@@ -228,6 +228,10 @@
     <div id="engineList" class="engine-list"></div>
     <details class="settings-extra">
       <summary>Diagnóstico e pasta de projetos</summary>
+      <label class="switch">
+        <input id="analyticsToggle" type="checkbox" checked>
+        <span>Compartilhar dados de uso anônimos (Google Analytics)</span>
+      </label>
       <div class="row">
         <button id="btnDetect" class="btn ghost">Detectar agentes CLI</button>
         <span id="detectResult" class="hint"></span>
@@ -302,6 +306,7 @@
 
 <div id="toast" class="toast hidden"></div>
 <script src="/i18n.js"></script>
+<script src="/analytics.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

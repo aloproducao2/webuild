@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/aloproducao2/webuild/actions/workflows/ci.yml"><img src="https://github.com/aloproducao2/webuild/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/aloproducao2/webuild/releases"><img src="https://img.shields.io/github/v/release/aloproducao2/webuild?color=5eead4" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT" />
+  <img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0" />
   <img src="https://img.shields.io/badge/rust-1.75%2B-b7410e?logo=rust" alt="Rust" />
   <img src="https://img.shields.io/badge/platform-Windows-0078D6?logo=windows" alt="Windows" />
   <img src="https://img.shields.io/badge/AI--native-agents%20welcome-818cf8" alt="AI-native" />
@@ -146,7 +146,8 @@ webuild propose   → runs the gate, opens a PR with evidence, arms auto-merge
 - **PR = proposal** (diff + spec ID + gate report).
 - The workflow has **read-only** repository permissions, no AI keys and never uses `pull_request_target`.
 - The `gate` status check is enforced by branch protection; auto-merge squash lands green PRs.
-- See a real example: [webuild-github-demo PR #1](https://github.com/aloproducao2/webuild-github-demo/pull/1).
+- The gate binary used by CI comes from the latest [webuild release](https://github.com/aloproducao2/webuild/releases/latest)
+  (`WEBUILD_CLI_URL` can override it).
 
 ## AI engines
 
@@ -201,9 +202,22 @@ cargo run -p webuild-cli -- gate --dir examples/demo-app
 Local-first, bring-your-own-key, read-only CI. See [SECURITY.md](SECURITY.md) for the threat model and
 how to report a vulnerability.
 
+## Usage analytics
+
+The studio sends **anonymous usage events** to Google Analytics 4 (measurement ID `G-6B798YQVS1`, the
+same property used by CastDeck): app opens, gate runs, project creation and publish/propose actions.
+No project content, prompts, keys or personal data are sent.
+
+- Disable any time in **Settings → Share anonymous usage data**, or set
+  `localStorage['webuild.analytics'] = '0'`.
+- The local-first core works offline; analytics is best-effort and never blocks the app.
+- Privacy details: [docs/PRIVACY.md](docs/PRIVACY.md).
+
 ## License
 
-MIT — see [LICENSE](LICENSE).
+**GNU Affero General Public License v3.0** — see [LICENSE](LICENSE).
+If you run a modified webuild as a network service, the AGPL requires you to offer the corresponding
+source to its users.
 
 ## Acknowledgements
 

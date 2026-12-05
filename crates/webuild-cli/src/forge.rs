@@ -38,7 +38,7 @@ jobs:
         run: |
           $url = "${{ vars.WEBUILD_CLI_URL }}"
           if ([string]::IsNullOrWhiteSpace($url)) {
-            $url = "https://github.com/aloproducao2/webuild-bin/releases/latest/download/webuild.exe"
+            $url = "https://github.com/aloproducao2/webuild/releases/latest/download/webuild.exe"
           }
           Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\webuild.exe"
           Add-Content -Path $env:GITHUB_PATH -Value $env:RUNNER_TEMP

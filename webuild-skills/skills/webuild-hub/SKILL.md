@@ -1,7 +1,7 @@
 ---
 name: webuild-hub
 description: Use ao compartilhar um projeto webuild para colaboração ao vivo: criar sala, gerar link público temporário por túnel Cloudflare, convidar pessoas, acompanhar mensagens e status do gate. Também cobre o que visitantes podem e não podem acessar e como encerrar o link.
-license: MIT
+license: AGPL-3.0-only
 version: 0.2.0
 ---
 

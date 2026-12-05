@@ -1,7 +1,7 @@
 ---
 name: webuild-collab
 description: Use ao contribuir em um projeto webuild coletivo (com outras pessoas e IAs): pegar tarefa com claim, respeitar escopo de escrita, manter proposta pequena, buscar evidência e responder à revisão. Use também ao coordenar várias IAs no mesmo repositório.
-license: MIT
+license: AGPL-3.0-only
 version: 0.1.0
 ---
 

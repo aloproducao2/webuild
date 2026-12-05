@@ -41,5 +41,5 @@ usar MIT desde que não copie código AGPL.
 
 ## Licença
 
-- Documentação deste kit: MIT.
+- Documentação deste kit: AGPL-3.0-only (mesma licença do webuild).
 - Código derivado do CastDeck: AGPL-3.0-only + opção comercial (respeite a licença de origem).

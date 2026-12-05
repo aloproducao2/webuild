@@ -1,7 +1,7 @@
 ---
 name: webuild-builder
 description: Use quando o usuário pedir para criar um app, adicionar uma funcionalidade ou corrigir um bug usando o método webuild (spec + teste antes do código + gate TDD). Também use ao abrir um projeto que tenha webuild.toml.
-license: MIT
+license: AGPL-3.0-only
 version: 0.1.0
 ---
 

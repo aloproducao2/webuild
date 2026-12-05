@@ -1,8 +1,8 @@
 ---
 name: webuild-github
 description: Use para colaborar em um projeto webuild via GitHub: publicar o projeto, abrir propostas como Pull Requests, rodar o gate obrigatório no GitHub Actions, configurar auto-merge e revisar contribuições. Use quando o usuário falar em GitHub, PR, proposta, publicar repositório ou "colaborar com outra pessoa".
-license: MIT
-version: 0.5.0
+license: AGPL-3.0-only
+version: 0.6.1
 ---
 
 # webuild github — colaboração durável com PR + gate
@@ -53,7 +53,7 @@ Na interface, o botão 🐙 abre o painel GitHub: publicar, propor (roda o gate 
 ## O workflow gerado
 
 - roda em `windows-latest` (o gate precisa de Windows por enquanto);
-- baixa `webuild.exe` de `webuild-bin` (release `latest`) ou da variável `WEBUILD_CLI_URL` do repo;
+- baixa `webuild.exe` do release mais recente do webuild (ou da variável `WEBUILD_CLI_URL` do repo);
 - instala Rust e roda `webuild gate --ci`;
 - `fetch-depth: 0` para o gate enxergar a base do PR.
 
@@ -74,7 +74,7 @@ Na interface, o botão 🐙 abre o painel GitHub: publicar, propor (roda o gate 
 | check nunca aparece | workflow ausente | rode `webuild publish` de novo |
 | PR aberto mas não mergeia | auto-merge desligado | `gh pr merge <n> --auto --squash` |
 | auto-merge não espera | sem check obrigatório | configure branch protection com `gate` |
-| CI falha no download | release/binário ausente | publique um release em `webuild-bin` ou defina `WEBUILD_CLI_URL` |
+| CI falha no download | release/binário ausente | publique um release do webuild ou defina `WEBUILD_CLI_URL` |
 | CI falha no gate | teste/spec de verdade falhou | corrija e rode `webuild gate` local |
 
 ## Limitações atuais

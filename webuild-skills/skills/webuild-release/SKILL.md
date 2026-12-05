@@ -1,7 +1,7 @@
 ---
 name: webuild-release
 description: Use ao validar, compilar, publicar e conferir uma versão de um app webuild (desktop, web, mobile): ordem fixa de etapas, versão única, artefatos assinados, atualização delta, verificação em produção e registro do estado. Use quando o usuário pedir release, build, deploy ou "publicar".
-license: MIT
+license: AGPL-3.0-only
 version: 0.1.0
 ---
 
