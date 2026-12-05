@@ -204,6 +204,18 @@
     'Gate ainda não passou — veja os detalhes.': 'Gate has not passed yet — check the details.',
     'Compartilhar dados de uso anônimos (Google Analytics)':
       'Share anonymous usage data (Google Analytics)',
+    'Antes de começar, uma escolha de privacidade':
+      'Before we start, a privacy choice',
+    'Podemos enviar dados de uso anônimos (Google Analytics) para melhorar o webuild. Nada de projetos, arquivos, prompts ou chaves — só eventos de uso.':
+      'We can send anonymous usage data (Google Analytics) to improve webuild. No projects, files, prompts or keys — only usage events.',
+    'Saiba mais': 'Learn more',
+    'Recusar': 'Decline',
+    'Aceitar analytics': 'Accept analytics',
+    'Preferência salva. Obrigado por ajudar o webuild!':
+      'Preference saved. Thanks for helping webuild!',
+    'Preferência salva. Nenhum dado de uso será enviado.':
+      'Preference saved. No usage data will be sent.',
+    'Preferência de analytics salva.': 'Analytics preference saved.',
   };
 
   const es = {
@@ -386,6 +398,18 @@
     'Gate ainda não passou — veja os detalhes.': 'El gate aún no pasó — mira los detalles.',
     'Compartilhar dados de uso anônimos (Google Analytics)':
       'Compartir datos de uso anónimos (Google Analytics)',
+    'Antes de começar, uma escolha de privacidade':
+      'Antes de empezar, una elección de privacidad',
+    'Podemos enviar dados de uso anônimos (Google Analytics) para melhorar o webuild. Nada de projetos, arquivos, prompts ou chaves — só eventos de uso.':
+      'Podemos enviar datos de uso anónimos (Google Analytics) para mejorar webuild. Nada de proyectos, archivos, prompts o claves — solo eventos de uso.',
+    'Saiba mais': 'Saber más',
+    'Recusar': 'Rechazar',
+    'Aceitar analytics': 'Aceptar analytics',
+    'Preferência salva. Obrigado por ajudar o webuild!':
+      '¡Preferencia guardada. Gracias por ayudar a webuild!',
+    'Preferência salva. Nenhum dado de uso será enviado.':
+      'Preferencia guardada. No se enviarán datos de uso.',
+    'Preferência de analytics salva.': 'Preferencia de analytics guardada.',
   };
 
   const dict = { en, es }[lang] || {};

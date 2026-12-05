@@ -90,7 +90,7 @@ Download the latest Windows build from [Releases](https://github.com/aloproducao
 - **`webuild.exe`** — the CLI for terminals.
 
 ```powershell
-# create a project
+# create a project (AGPL-3.0 by default; use --license to choose another)
 webuild new meu-app --name "My App" --summary "Solves a real problem."
 
 # work with tests + gate
@@ -204,20 +204,27 @@ how to report a vulnerability.
 
 ## Usage analytics
 
-The studio sends **anonymous usage events** to Google Analytics 4 (measurement ID `G-6B798YQVS1`, the
-same property used by CastDeck): app opens, gate runs, project creation and publish/propose actions.
-No project content, prompts, keys or personal data are sent.
+**Consent-first.** On first launch the studio asks whether it may send anonymous usage events. Nothing
+is sent to Google Analytics before you accept.
 
-- Disable any time in **Settings → Share anonymous usage data**, or set
-  `localStorage['webuild.analytics'] = '0'`.
+- Measurement ID **`G-6B798YQVS1`** (the same property used by CastDeck).
+- Events: app open, gate run, project creation, publish/propose. No project content, prompts, keys or
+  personal data.
+- Change your mind any time in **Settings → Share anonymous usage data** (works immediately).
+- Consent is stored locally (`webuild.analytics.consent`); no server-side account is created.
 - The local-first core works offline; analytics is best-effort and never blocks the app.
 - Privacy details: [docs/PRIVACY.md](docs/PRIVACY.md).
+
+![First-run analytics consent](docs/ui-consent.png)
 
 ## License
 
 **GNU Affero General Public License v3.0** — see [LICENSE](LICENSE).
 If you run a modified webuild as a network service, the AGPL requires you to offer the corresponding
 source to its users.
+
+**Generated projects are AGPL-3.0-only by default** (use `webuild new --license MIT` to choose another
+license).
 
 ## Acknowledgements
 

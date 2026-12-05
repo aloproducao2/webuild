@@ -76,7 +76,7 @@ impl Default for Manifest {
             project: Project {
                 name: String::new(),
                 summary: String::new(),
-                license: "MIT".to_string(),
+                license: "AGPL-3.0-only".to_string(),
                 visibility: "public".to_string(),
                 languages: Vec::new(),
             },
@@ -419,7 +419,7 @@ targets = ["desktop", "web"]
     #[test]
     fn aplica_defaults() {
         let m = Manifest::parse("[project]\nname = \"x\"\n").expect("manifesto");
-        assert_eq!(m.project.license, "MIT");
+        assert_eq!(m.project.license, "AGPL-3.0-only");
         assert_eq!(m.gate.test_default, "cargo test");
         assert!(m.gate.require_spec_ids);
         assert!(m.gate.red_proof);

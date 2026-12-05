@@ -5,9 +5,9 @@
 **Estúdio de apps com TDD.** Uma pessoa descreve o problema, a IA constrói com testes, e o mundo
 melhora o app — só sobe o que passa no gate.
 
-> Status: **v0.6.1 — multilíngue (pt-BR, English, Español)**. Interface, gate, assistente e prompts da IA
-> em três idiomas; colaboração via GitHub, app desktop, equipe de subagentes e salas ao vivo.
-> Licença **AGPL-3.0-only** (a mesma do CastDeck).
+> Status: **v0.7.0 — consentimento de analytics + AGPL por padrão nos apps gerados**. Interface, gate,
+> assistente e prompts da IA em pt-BR/EN/ES; projetos criados nascem **AGPL-3.0-only** (dá para escolher
+> outra licença com `--license`); analytics só depois do aceite (LGPD/GDPR).
 > O próximo passo é revisão por IA no PR e o gate remoto G4–G7.
 
 ![Interface do webuild](docs/ui-pt.png)
@@ -288,9 +288,21 @@ node scripts/mock-provider.mjs 4331   # provedor OpenAI fake para testar o motor
 
 Sem dependências externas no Rust: o build é rápido e funciona offline (HTTP usa `curl` do sistema).
 
+## Privacidade e analytics
+
+Na primeira execução o webuild pergunta se pode enviar **dados de uso anônimos** (Google Analytics 4,
+ID `G-6B798YQVS1`, o mesmo do CastDeck). **Nada é enviado antes do aceite.** Eventos: abertura do app,
+gate, criação de projeto e publicar/propor; nunca nomes de projeto, arquivos, prompts ou chaves.
+
+- Mude a escolha em **Configurações → Compartilhar dados de uso** (vale na hora).
+- Detalhes em `docs/PRIVACY.md`.
+
 ## Licença
 
 **GNU Affero General Public License v3.0 (AGPL-3.0-only)** — veja `LICENSE`, a mesma licença do
 CastDeck. Se você rodar uma versão modificada do webuild como serviço de rede, a AGPL exige oferecer o
-código-fonte correspondente aos usuários. O kit de broadcast referencia o CastDeck (AGPL-3.0-only com
-opção comercial); código derivado deve respeitar a licença de origem.
+código-fonte correspondente aos usuários.
+
+**Projetos gerados pelo webuild nascem AGPL-3.0-only por padrão**; use `--license MIT` (ou outra) para
+escolher. O kit de broadcast referencia o CastDeck (AGPL-3.0-only com opção comercial); código derivado
+deve respeitar a licença de origem.

@@ -4,7 +4,7 @@
 [project]
 name = "Demo App"
 summary = "Um app de demonstração do fluxo TDD do webuild."
-license = "MIT"
+license = "AGPL-3.0-only"
 visibility = "public"
 languages = ["rust"]
 

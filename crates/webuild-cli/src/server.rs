@@ -332,7 +332,7 @@ fn api_create_project(
         ));
     }
     std::fs::create_dir_all(&target).map_err(|e| format!("não consegui criar a pasta: {}", e))?;
-    let created = template::scaffold(&target, &name, &summary, "MIT")
+    let created = template::scaffold(&target, &name, &summary, "AGPL-3.0-only")
         .map_err(|e| format!("não consegui gerar o projeto: {}", e.message))?;
     let git_warning = match project::init_git(&target) {
         Ok(_) => None,

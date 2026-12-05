@@ -1121,7 +1121,9 @@ async function openSetup() {
 }
 
 async function openSettings() {
-  $('#analyticsToggle').checked = localStorage.getItem('webuild.analytics') !== '0';
+  $('#analyticsToggle').checked = window.webuildAnalytics
+    ? window.webuildAnalytics.enabled
+    : false;
   await loadSettings();
   renderEngineCards();
   $('#rootPath').value = state.root;
@@ -1318,8 +1320,13 @@ function bind() {
   const analyticsToggle = $('#analyticsToggle');
   if (analyticsToggle) {
     analyticsToggle.addEventListener('change', () => {
-      localStorage.setItem('webuild.analytics', analyticsToggle.checked ? '1' : '0');
-      toast('Preferência de analytics salva. Vale no próximo início.', false);
+      if (analyticsToggle.checked) {
+        window.webuildAnalytics?.accept();
+      } else {
+        window.webuildAnalytics?.reject();
+      }
+      $('#consentBanner')?.classList.add('hidden');
+      toast(TR('Preferência de analytics salva.'), false);
     });
   }
 
@@ -1450,8 +1457,30 @@ function bind() {
 
 /* ---------------- start ---------------- */
 
+function setupConsent() {
+  const banner = $('#consentBanner');
+  if (!banner || !window.webuildAnalytics) return;
+  if (window.webuildAnalytics.hasConsent()) {
+    banner.classList.add('hidden');
+    return;
+  }
+  banner.classList.remove('hidden');
+  $('#btnConsentAccept')?.addEventListener('click', () => {
+    window.webuildAnalytics.accept();
+    banner.classList.add('hidden');
+    track('app_open', { lang: uiLang(), desktop: /webuild-app/i.test(navigator.userAgent) });
+    toast(TR('Preferência salva. Obrigado por ajudar o webuild!'));
+  });
+  $('#btnConsentReject')?.addEventListener('click', () => {
+    window.webuildAnalytics.reject();
+    banner.classList.add('hidden');
+    toast(TR('Preferência salva. Nenhum dado de uso será enviado.'));
+  });
+}
+
 async function init() {
   bind();
+  setupConsent();
   try {
     const health = await api('/api/health');
     state.root = health.root;

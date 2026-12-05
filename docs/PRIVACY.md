@@ -3,10 +3,14 @@
 webuild is local-first. Your projects, files and API keys stay on your machine. This page explains the
 small amount of data that can leave it.
 
-## Usage analytics (optional, enabled by default)
+## Usage analytics (optional, consent-first)
 
 The studio loads **Google Analytics 4** with measurement ID **`G-6B798YQVS1`** — the same property used
 by CastDeck — to understand adoption and prioritize the roadmap.
+
+**Nothing is sent until you accept.** On first launch a consent banner asks whether anonymous usage
+data may be collected. You can accept, decline, or change the choice later in Settings. The decision is
+stored only on your machine (`webuild.analytics.consent`).
 
 Events sent:
 
@@ -20,11 +24,12 @@ anonymization is requested from GA4.
 
 ### How to disable
 
-1. Open **Settings → Share anonymous usage data** and uncheck it.
-2. Or run in the browser console: `localStorage.setItem('webuild.analytics', '0')`.
-3. Or block `googletagmanager.com` / `google-analytics.com` at the network level.
+1. Open **Settings → Share anonymous usage data** and uncheck it — it applies immediately.
+2. Or clear/deny in the first-run consent banner.
+3. Or run in the browser console: `localStorage.setItem('webuild.analytics.consent', '0')`.
+4. Or block `googletagmanager.com` / `google-analytics.com` at the network level.
 
-The preference is stored locally (`localStorage`) and applies from the next page load.
+The preference is stored locally and applies from the next page load.
 
 ## What never leaves your computer
 

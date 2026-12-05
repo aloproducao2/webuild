@@ -95,8 +95,26 @@ if (shots.includes('engines')) {
   await sleep(400);
 }
 
+// Consentimento de analytics (perfil novo)
+if (shots.includes('consent')) {
+  await evaluate("document.querySelectorAll('.modal:not(.hidden) [data-close]').forEach((button) => button.click());");
+  await sleep(400);
+  const consentBefore = await evaluate("window.webuildAnalytics ? window.webuildAnalytics.hasConsent() : 'missing'");
+  const bannerVisible = await evaluate("!!document.querySelector('#consentBanner') && !document.querySelector('#consentBanner').classList.contains('hidden')");
+  const gaBefore = await evaluate("Array.from(document.scripts).some((s) => s.src.includes('googletagmanager'))");
+  console.log('consent before:', consentBefore, '| banner:', bannerVisible, '| ga loaded:', gaBefore);
+  await shot('ui-consent.png');
+  await evaluate("document.querySelector('#btnConsentAccept')?.click()");
+  await sleep(1500);
+  const consentAfter = await evaluate("window.webuildAnalytics?.hasConsent()");
+  const gaAfter = await evaluate("Array.from(document.scripts).some((s) => s.src.includes('googletagmanager'))");
+  console.log('consent after accept:', consentAfter, '| ga loaded:', gaAfter);
+}
+
 // Equipe
 if (shots.includes('team')) {
+  await evaluate("document.querySelector('#teamBar #btnTeamMore')?.click();");
+  await sleep(500);
   await evaluate("document.querySelector('#btnTeam')?.click()");
   await sleep(700);
   await shot('ui-team.png');

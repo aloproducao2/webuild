@@ -13,7 +13,7 @@ const HELP: &str = r#"webuild — estúdio de apps com TDD
 
 Uso:
   webuild                       abre a interface (duplo clique amigável)
-  webuild new <pasta> [--name "Nome"] [--summary "Resumo"] [--license MIT] [--no-git]
+  webuild new <pasta> [--name "Nome"] [--summary "Resumo"] [--license AGPL-3.0-only] [--no-git]
   webuild test  [--dir <pasta>]
   webuild gate  [--dir <pasta>] [--fast] [--json]
   webuild explain [--dir <pasta>]
@@ -158,7 +158,10 @@ fn cmd_new(args: Vec<String>) -> Result<()> {
         .value("summary")
         .unwrap_or("Um app criado com webuild.")
         .to_string();
-    let license = parsed.value("license").unwrap_or("MIT").to_string();
+    let license = parsed
+        .value("license")
+        .unwrap_or("AGPL-3.0-only")
+        .to_string();
 
     if target.exists() {
         let has_content = std::fs::read_dir(&target)

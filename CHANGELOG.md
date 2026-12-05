@@ -4,6 +4,21 @@ All notable changes to webuild are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] — 2026-12-05
+
+### Added
+
+- **First-run analytics consent (LGPD/GDPR).** Google Analytics only loads after the user accepts the
+  consent banner; declining stores the choice locally and sends nothing. The Settings toggle now
+  applies immediately and can be changed at any time.
+- Consent banner in English, Portuguese and Spanish.
+
+### Changed
+
+- **Generated projects now default to AGPL-3.0-only** (`webuild new --license` still allows any other
+  license). Existing project manifests are unchanged.
+- New-project creation in the UI and CLI uses the same AGPL default.
+
 ## [0.6.1] — 2026-12-05
 
 ### Changed
