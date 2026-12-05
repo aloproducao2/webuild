@@ -178,7 +178,8 @@ mod tests {
     fn rejeita_travessia_de_caminho() {
         let root = Path::new("C:/proj");
         assert!(safe_join(root, "../fora").is_err());
-        assert!(safe_join(root, "C:/Windows").is_err());
+        let absolute = if cfg!(windows) { "C:/Windows" } else { "/etc/passwd" };
+        assert!(safe_join(root, absolute).is_err());
         assert!(safe_join(root, "a/b.txt").is_ok());
     }
 

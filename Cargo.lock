@@ -2204,7 +2204,7 @@ dependencies = [
 
 [[package]]
 name = "webuild-cli"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "webuild-core",
  "webuild-gate",
@@ -2212,11 +2212,11 @@ dependencies = [
 
 [[package]]
 name = "webuild-core"
-version = "0.5.0"
+version = "0.5.1"
 
 [[package]]
 name = "webuild-desktop"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "tao",
  "webuild-cli",
@@ -2225,7 +2225,7 @@ dependencies = [
 
 [[package]]
 name = "webuild-gate"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "webuild-core",
 ]

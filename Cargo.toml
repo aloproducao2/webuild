@@ -8,10 +8,9 @@ members = [
 ]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 license = "MIT"
-authors = ["webuild"]
 
 [profile.release]
 opt-level = "s"
