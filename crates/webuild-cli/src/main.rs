@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use webuild_cli::{forge, server};
+use webuild_cli::{forge, server, settings};
 use webuild_core::manifest::Manifest;
 use webuild_core::util::run_command;
 use webuild_core::{project, template, Error, Result};
@@ -90,6 +90,7 @@ const VALUE_FLAGS: &[&str] = &[
     "--command",
     "--title",
     "--message",
+    "--lang",
 ];
 
 fn parse_args(args: Vec<String>) -> Parsed {
@@ -223,6 +224,7 @@ fn cmd_gate(args: Vec<String>) -> Result<()> {
         &webuild_gate::GateOptions {
             fast: parsed.flag("fast"),
             ci: parsed.flag("ci"),
+            lang: cli_lang(&parsed),
         },
     )?;
     if parsed.flag("json") {
@@ -327,6 +329,13 @@ fn cmd_ui(args: Vec<String>) -> Result<()> {
     })
 }
 
+fn cli_lang(parsed: &Parsed) -> webuild_core::lang::Lang {
+    if let Some(value) = parsed.value("lang") {
+        return webuild_core::lang::Lang::parse(value);
+    }
+    settings::load().lang()
+}
+
 fn cmd_github(args: Vec<String>) -> Result<()> {
     let parsed = parse_args(args);
     let root = resolve_root(&parsed)?;
@@ -370,6 +379,7 @@ fn cmd_propose(args: Vec<String>) -> Result<()> {
         &webuild_gate::GateOptions {
             fast: false,
             ci: false,
+            lang: cli_lang(&parsed),
         },
     )?;
     if !report.passed {

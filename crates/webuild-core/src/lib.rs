@@ -2,6 +2,7 @@
 
 pub mod error;
 pub mod json;
+pub mod lang;
 pub mod manifest;
 pub mod project;
 pub mod report;

@@ -36,8 +36,32 @@ function short(text, max = 52) {
 
 /* ---------------- API ---------------- */
 
+function uiLang() {
+  return window.WEBUILD_LANG || 'pt-BR';
+}
+
+const TR = (text) => (window.TR ? window.TR(text) : text);
+const TRV = (text, vars) => (window.TRV ? window.TRV(text, vars) : text);
+
 async function api(path, options = {}) {
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+  let finalPath = path;
+  let finalOptions = { ...options };
+  const method = (options.method || 'GET').toUpperCase();
+  if (method === 'GET' && !/[?&]lang=/.test(path)) {
+    finalPath = path + (path.includes('?') ? '&' : '?') + 'lang=' + encodeURIComponent(uiLang());
+  } else if (typeof options.body === 'string') {
+    try {
+      const payload = JSON.parse(options.body);
+      if (payload && typeof payload === 'object' && !Array.isArray(payload) && !payload.lang) {
+        payload.lang = uiLang();
+        finalOptions = { ...options, body: JSON.stringify(payload) };
+      }
+    } catch { /* corpo não-JSON */ }
+  }
+  const res = await fetch(finalPath, {
+    ...finalOptions,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+  });
   const text = await res.text();
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = { error: text }; }
@@ -106,11 +130,11 @@ function renderTeamBar() {
     <button class="team-chip${current && specialist.id === current.id ? ' active' : ''}"
       data-specialist="${esc(specialist.id)}"
       style="--team-color: ${esc(specialist.color)}"
-      title="${esc(specialist.name)} — ${esc(specialist.area)}: ${esc(specialist.tagline)}">
+      title="${esc(TR(specialist.name))} — ${esc(TR(specialist.area))}: ${esc(TR(specialist.tagline))}">
       <span class="team-emoji">${specialist.emoji}</span>
-      <span class="team-name">${esc(specialist.name)}</span>
+      <span class="team-name">${esc(TR(specialist.name))}</span>
     </button>`).join('')
-    + '<button class="team-chip team-more" id="btnTeamMore">✚ personalizar</button>';
+    + `<button class="team-chip team-more" id="btnTeamMore">✚ ${esc(TR('personalizar'))}</button>`;
 }
 
 function renderTeamCards() {
@@ -122,10 +146,10 @@ function renderTeamCards() {
       data-team-select="${esc(specialist.id)}"
       style="--team-color: ${esc(specialist.color)}">
       <div class="team-card-emoji">${specialist.emoji}</div>
-      <div class="team-card-name">${esc(specialist.name)}</div>
-      <div class="team-card-area">${esc(specialist.area)}</div>
-      <div class="team-card-tagline">${esc(specialist.tagline)}</div>
-      ${current && specialist.id === current.id ? '<div class="team-card-badge">no comando</div>' : ''}
+      <div class="team-card-name">${esc(TR(specialist.name))}</div>
+      <div class="team-card-area">${esc(TR(specialist.area))}</div>
+      <div class="team-card-tagline">${esc(TR(specialist.tagline))}</div>
+      ${current && specialist.id === current.id ? `<div class="team-card-badge">${esc(TR('no comando'))}</div>` : ''}
     </button>`).join('');
 }
 
@@ -137,7 +161,7 @@ function selectSpecialist(id) {
   renderTeamCards();
   updateComposerHint();
   const specialist = currentSpecialist();
-  toast(`${specialist.emoji} ${specialist.name} assumiu.`);
+  toast(`${specialist.emoji} ${TR(specialist.name)} ${TR('assumiu')}.`);
   if (state.current) resetChat();
   renderChatMeta();
 }
@@ -147,12 +171,12 @@ function updateComposerHint() {
   if (!hint) return;
   const specialist = currentSpecialist();
   const engine = activeEngine();
-  const team = specialist ? `${specialist.emoji} ${specialist.name}` : 'equipe';
+  const team = specialist ? `${specialist.emoji} ${TR(specialist.name)}` : TR('equipe');
   if (!engine) {
-    hint.textContent = `${team} · configure sua IA ✨`;
+    hint.textContent = TRV('{team} · configure sua IA ✨', { team });
     return;
   }
-  hint.textContent = `${team} · ${engine.label}${engine.ready ? '' : ' · configurar'}`;
+  hint.textContent = `${team} · ${engine.label}${engine.ready ? '' : ` · ${TR('configurar')}`}`;
 }
 
 function openTeamModal() {
@@ -429,33 +453,37 @@ function renderInfo() {
 function welcomeHTML() {
   const specialist = currentSpecialist();
   const emoji = specialist ? specialist.emoji : '◈';
-  const name = specialist ? specialist.name : 'webuild';
-  const area = specialist ? specialist.area : 'construção';
-  const tagline = specialist ? specialist.tagline : '';
+  const name = specialist ? TR(specialist.name) : 'webuild';
+  const area = specialist ? TR(specialist.area) : TR('construção');
+  const tagline = specialist ? TR(specialist.tagline) : '';
   const nick = state.userName.trim() ? `, ${state.userName.trim()}` : '';
-  const hello = state.fun ? `E aí${nick}!` : `Olá${nick}.`;
-  const intro = `Aqui é o ${emoji} ${name}, especialista em ${area}. ${tagline}`;
+  const hello = state.fun
+    ? TRV('E aí{nick}!', { nick })
+    : TRV('Olá{nick}.', { nick });
+  const intro = TRV('Aqui é o {emoji} {name}, especialista em {area}. {tagline}', {
+    emoji, name, area, tagline,
+  });
 
   if (!state.current) {
     return `<div class="welcome">
       <div class="welcome-badge">${emoji}</div>
-      <h2>${esc(hello)} ${esc(name)} na área.</h2>
-      <p>${esc(intro)} Crie um projeto novo ou escolha um na lista. A IA escreve código com testes; o gate decide o que está pronto.</p>
+      <h2>${esc(hello)} ${esc(TRV('{name} na área.', { name }))}</h2>
+      <p>${esc(intro)} ${esc(TR('Crie um projeto novo ou escolha um na lista. A IA escreve código com testes; o gate decide o que está pronto.'))}</p>
       <div class="suggestions">
-        <button class="suggestion" data-suggest="Quero um app para organizar minhas tarefas do dia, com quadro e prazos.">App de tarefas</button>
-        <button class="suggestion" data-suggest="Quero um app de estúdio de live local com convidados, cenas e transmissão.">Estúdio de live</button>
-        <button class="suggestion" data-suggest="Quero um app que corta vídeos longos em clipes verticais com legenda.">Cortes de vídeo</button>
+        <button class="suggestion" data-suggest="Quero um app para organizar minhas tarefas do dia, com quadro e prazos.">${esc(TR('App de tarefas'))}</button>
+        <button class="suggestion" data-suggest="Quero um app de estúdio de live local com convidados, cenas e transmissão.">${esc(TR('Estúdio de live'))}</button>
+        <button class="suggestion" data-suggest="Quero um app que corta vídeos longos em clipes verticais com legenda.">${esc(TR('Cortes de vídeo'))}</button>
       </div>
     </div>`;
   }
   return `<div class="welcome">
     <div class="welcome-badge">${emoji}</div>
-    <h2>${esc(hello)} O que vamos construir em ${esc(state.current.name)}?</h2>
-    <p>${esc(intro)} Descreva uma mudança, um bug ou uma ideia: o motor propõe teste e código, e o gate confere.</p>
+    <h2>${esc(hello)} ${esc(TRV('O que vamos construir em {project}?', { project: state.current.name }))}</h2>
+    <p>${esc(intro)} ${esc(TR('Descreva uma mudança, um bug ou uma ideia: o motor propõe teste e código, e o gate confere.'))}</p>
     <div class="suggestions">
-      <button class="suggestion" data-suggest="Adicione uma nova funcionalidade com teste e spec">Nova funcionalidade</button>
-      <button class="suggestion" data-suggest="Encontre o próximo passo do projeto e implemente com teste">Próximo passo</button>
-      <button class="suggestion" data-suggest="Explique o projeto e onde eu devo mexer para mudar o comportamento">Explicar o projeto</button>
+      <button class="suggestion" data-suggest="Adicione uma nova funcionalidade com teste e spec">${esc(TR('Nova funcionalidade'))}</button>
+      <button class="suggestion" data-suggest="Encontre o próximo passo do projeto e implemente com teste">${esc(TR('Próximo passo'))}</button>
+      <button class="suggestion" data-suggest="Explique o projeto e onde eu devo mexer para mudar o comportamento">${esc(TR('Explicar o projeto'))}</button>
     </div>
   </div>`;
 }
@@ -584,13 +612,15 @@ async function refreshCurrent() {
 
 function renderGate(report) {
   const passed = !!report.passed;
+  const passCount = (report.stages || []).filter((s) => s.status === 'pass').length;
+  const total = (report.stages || []).length;
   $('#gateStatus').innerHTML = `<div class="gate-banner ${passed ? 'ok' : 'fail'}">
-    <b>${passed ? 'PRONTO — passou no gate' : 'AINDA NÃO — corrija o que falhou'}</b>
-    ${esc(report.project_name)} · ${report.duration_ms} ms · ${(report.stages || []).filter((s) => s.status === 'pass').length}/${(report.stages || []).length} portas ok
+    <b>${esc(passed ? TR('PRONTO — passou no gate') : TR('AINDA NÃO — corrija o que falhou'))}</b>
+    ${esc(report.project_name)} · ${report.duration_ms} ms · ${esc(TRV('{ok}/{total} portas ok', { ok: passCount, total }))}
   </div>`;
   $('#gateStages').innerHTML = (report.stages || []).map((stage) => {
     const output = stage.output
-      ? `<details><summary>ver saída</summary><pre>${esc(stage.output)}</pre></details>`
+      ? `<details><summary>${esc(TR('ver saída'))}</summary><pre>${esc(stage.output)}</pre></details>`
       : '';
     return `<div class="stage ${esc(stage.status)}">
       <div class="stage-head">
@@ -607,7 +637,7 @@ function renderGate(report) {
 async function runGate(fast = false) {
   if (!state.current) return;
   $('#btnGate').disabled = true;
-  $('#gateStatus').innerHTML = '<div class="gate-banner"><b>Rodando gate…</b>testes, spec e prova do vermelho</div>';
+  $('#gateStatus').innerHTML = `<div class="gate-banner"><b>${esc(TR('Rodando gate…'))}</b>${esc(TR('testes, spec e prova do vermelho'))}</div>`;
   try {
     const report = await api('/api/gate', {
       method: 'POST',
@@ -620,10 +650,10 @@ async function runGate(fast = false) {
         await api('/api/room/' + state.share.room_id + '/gate', { method: 'POST', body: '{}' });
       } catch { /* canal opcional */ }
     }
-    toast(report.passed ? 'Gate passou: pronto para propor.' : 'Gate ainda não passou — veja os detalhes.', !report.passed);
+    toast(report.passed ? TR('Gate passou: pronto para propor.') : TR('Gate ainda não passou — veja os detalhes.'), !report.passed);
   } catch (error) {
-    $('#gateStatus').innerHTML = `<div class="gate-banner fail"><b>Erro no gate</b>${esc(error.message)}</div>`;
-    toast('Erro no gate: ' + error.message, true);
+    $('#gateStatus').innerHTML = `<div class="gate-banner fail"><b>${esc(TR('Erro no gate'))}</b>${esc(error.message)}</div>`;
+    toast(TR('Erro no gate') + ': ' + error.message, true);
   } finally {
     $('#btnGate').disabled = false;
   }
@@ -1275,6 +1305,22 @@ function bind() {
   $('#btnGithub').addEventListener('click', openGithub);
   $('#btnGithubPublish').addEventListener('click', publishGithub);
   $('#btnGithubPropose').addEventListener('click', proposeGithub);
+
+  const langSelect = $('#langSelect');
+  if (langSelect) {
+    langSelect.value = uiLang();
+    langSelect.addEventListener('change', async () => {
+      const value = langSelect.value;
+      localStorage.setItem('webuild.lang', value);
+      try {
+        await api('/api/settings', {
+          method: 'POST',
+          body: JSON.stringify({ language: value }),
+        });
+      } catch { /* configuração local é opcional */ }
+      window.location.reload();
+    });
+  }
   $('#btnSettingsRail').addEventListener('click', openSettings);
   $('#btnOpenSetup').addEventListener('click', () => { closeModal('modalSettings'); openSetup(); });
   $('#btnSetupSave').addEventListener('click', saveSetup);

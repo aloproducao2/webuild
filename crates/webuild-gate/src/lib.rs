@@ -10,15 +10,28 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use webuild_core::lang::{tr, Lang};
 use webuild_core::manifest::Manifest;
 use webuild_core::report::{GateReport, Stage, Status};
 use webuild_core::util::{combined_output, run_command, truncate, CmdResult};
 use webuild_core::{Error, Result};
 
+macro_rules! tfmt {
+    ($lang:expr, $pt:literal, $en:literal, $es:literal $(, $arg:expr)*) => {{
+        match $lang {
+            Lang::PtBr => format!($pt $(, $arg)*),
+            Lang::En => format!($en $(, $arg)*),
+            Lang::Es => format!($es $(, $arg)*),
+        }
+    }};
+}
+
 pub struct GateOptions {
     pub fast: bool,
     /// Modo CI: compara com a base do PR e prova o vermelho contra o merge-base.
     pub ci: bool,
+    /// Idioma do relatório.
+    pub lang: Lang,
 }
 
 impl Default for GateOptions {
@@ -26,12 +39,14 @@ impl Default for GateOptions {
         Self {
             fast: false,
             ci: false,
+            lang: Lang::PtBr,
         }
     }
 }
 
 pub fn run(root: &Path, options: &GateOptions) -> Result<GateReport> {
     let started = Instant::now();
+    let lang = options.lang;
     let manifest = Manifest::load(root)?;
     let mut stages: Vec<Stage> = Vec::new();
     let mut spec_ids: Vec<String> = Vec::new();
@@ -42,42 +57,66 @@ pub fn run(root: &Path, options: &GateOptions) -> Result<GateReport> {
     let tests_ok = test_result.as_ref().map(|r| r.success).unwrap_or(false);
     stages.push(match &test_result {
         Ok(result) => {
+            let title = tr(lang, "Testes", "Tests", "Pruebas");
             let mut stage = if result.success {
                 Stage::new(
                     "G1",
-                    "Testes",
+                    title,
                     Status::Pass,
-                    format!(
+                    tfmt!(
+                        lang,
                         "`{}` passou em {} ms",
-                        manifest.gate.test_default, result.duration_ms
+                        "`{}` passed in {} ms",
+                        "`{}` pasó en {} ms",
+                        manifest.gate.test_default,
+                        result.duration_ms
                     ),
                 )
             } else if result.timed_out {
                 Stage::new(
                     "G1",
-                    "Testes",
+                    title,
                     Status::Fail,
-                    format!(
+                    tfmt!(
+                        lang,
                         "`{}` estourou o tempo limite",
+                        "`{}` timed out",
+                        "`{}` superó el tiempo límite",
                         manifest.gate.test_default
                     ),
                 )
             } else {
                 Stage::new(
                     "G1",
-                    "Testes",
+                    title,
                     Status::Fail,
-                    format!(
-                        "`{}` falhou (código de saída {:?})",
-                        manifest.gate.test_default, result.code
+                    tfmt!(
+                        lang,
+                        "`{}` falhou (código de saída {})",
+                        "`{}` failed (exit code {})",
+                        "`{}` falló (código de salida {})",
+                        manifest.gate.test_default,
+                        format!("{:?}", result.code)
                     ),
                 )
             };
             stage.output = combined_output(result, 12_000);
             stage
         }
-        Err(e) => Stage::new("G1", "Testes", Status::Fail, e.message.clone()),
+        Err(e) => Stage::new(
+            "G1",
+            tr(lang, "Testes", "Tests", "Pruebas"),
+            Status::Fail,
+            e.message.clone(),
+        ),
     });
+
+    let behavior_title = tr(
+        lang,
+        "Comportamento × spec",
+        "Behavior × spec",
+        "Comportamiento × spec",
+    );
 
     // G2 — spec ↔ testes
     match webuild_core::scan::index(root, &manifest) {
@@ -91,47 +130,64 @@ pub fn run(root: &Path, options: &GateOptions) -> Result<GateReport> {
             let mut problems: Vec<String> = Vec::new();
             if index.ids.is_empty() {
                 problems.push(
-                    "nenhum ID de spec encontrado (use IDs como `FC-001` na pasta de spec)"
-                        .to_string(),
+                    tr(
+                        lang,
+                        "nenhum ID de spec encontrado (use IDs como `FC-001` na pasta de spec)",
+                        "no spec ID found (use IDs like `FC-001` in the spec folder)",
+                        "no se encontró ningún ID de spec (usa IDs como `FC-001` en la carpeta de spec)",
+                    )
+                    .to_string(),
                 );
             }
             if !missing.is_empty() {
-                problems.push(format!(
+                problems.push(tfmt!(
+                    lang,
                     "IDs da spec sem teste: {}",
+                    "spec IDs without a test: {}",
+                    "IDs de spec sin prueba: {}",
                     missing.join(", ")
                 ));
             }
             if !unknown.is_empty() {
-                problems.push(format!(
+                problems.push(tfmt!(
+                    lang,
                     "testes citam IDs que não existem na spec: {}",
+                    "tests reference IDs that do not exist in the spec: {}",
+                    "las pruebas citan IDs que no existen en la spec: {}",
                     unknown.join(", ")
                 ));
             }
             if !untagged.is_empty() {
-                problems.push(format!(
+                problems.push(tfmt!(
+                    lang,
                     "arquivos de teste sem `@spec:`: {}",
+                    "test files without `@spec:`: {}",
+                    "archivos de prueba sin `@spec:`: {}",
                     untagged.join(", ")
                 ));
             }
 
-            let detail = format!(
+            let detail = tfmt!(
+                lang,
                 "{} ID(s) de spec, {} arquivo(s) de teste",
+                "{} spec ID(s), {} test file(s)",
+                "{} ID(s) de spec, {} archivo(s) de prueba",
                 index.id_count(),
                 index.tests.len()
             );
             let stage = if problems.is_empty() {
-                Stage::new("G2", "Comportamento × spec", Status::Pass, detail)
+                Stage::new("G2", behavior_title, Status::Pass, detail)
             } else if manifest.gate.require_spec_ids {
                 Stage::new(
                     "G2",
-                    "Comportamento × spec",
+                    behavior_title,
                     Status::Fail,
                     format!("{}\n{}", detail, problemas_em_linhas(&problems)),
                 )
             } else {
                 Stage::new(
                     "G2",
-                    "Comportamento × spec",
+                    behavior_title,
                     Status::Warn,
                     format!("{}\n{}", detail, problemas_em_linhas(&problems)),
                 )
@@ -140,66 +196,113 @@ pub fn run(root: &Path, options: &GateOptions) -> Result<GateReport> {
         }
         Err(e) => stages.push(Stage::new(
             "G2",
-            "Comportamento × spec",
+            behavior_title,
             Status::Fail,
             e.message,
         )),
     }
 
+    let red_title = tr(lang, "Prova do vermelho", "Red-proof", "Prueba del rojo");
     // G3 — prova do vermelho
     if options.fast {
         stages.push(Stage::new(
             "G3",
-            "Prova do vermelho",
+            red_title,
             Status::Skip,
-            "modo --fast: red-proof não executado",
+            tr(
+                lang,
+                "modo --fast: red-proof não executado",
+                "--fast mode: red-proof not run",
+                "modo --fast: red-proof no ejecutado",
+            ),
         ));
     } else if !manifest.gate.red_proof {
         stages.push(Stage::new(
             "G3",
-            "Prova do vermelho",
+            red_title,
             Status::Skip,
-            "desativada no manifesto (`red_proof = false`)",
+            tr(
+                lang,
+                "desativada no manifesto (`red_proof = false`)",
+                "disabled in the manifest (`red_proof = false`)",
+                "desactivada en el manifiesto (`red_proof = false`)",
+            ),
         ));
     } else if !tests_ok {
         stages.push(Stage::new(
             "G3",
-            "Prova do vermelho",
+            red_title,
             Status::Skip,
-            "testes ainda não passam; corrija G1 primeiro para provar o vermelho",
+            tr(
+                lang,
+                "testes ainda não passam; corrija G1 primeiro para provar o vermelho",
+                "tests are not passing yet; fix G1 first to prove red",
+                "las pruebas aún no pasan; corrige G1 primero para probar el rojo",
+            ),
         ));
     } else {
-        stages.push(red_proof(root, &manifest, options.ci));
+        stages.push(red_proof(root, &manifest, options.ci, lang));
     }
 
     // Portas do hub — não executadas localmente.
     stages.push(Stage::new(
         "G4",
-        "Deriva spec × código",
+        tr(
+            lang,
+            "Deriva spec × código",
+            "Spec × code drift",
+            "Deriva spec × código",
+        ),
         Status::Skip,
-        "executado no hub (revisão assistida por IA)",
+        tr(
+            lang,
+            "executado no hub (revisão assistida por IA)",
+            "runs in the hub (AI-assisted review)",
+            "se ejecuta en el hub (revisión asistida por IA)",
+        ),
     ));
     stages.push(Stage::new(
         "G5",
-        "Revisão independente",
+        tr(
+            lang,
+            "Revisão independente",
+            "Independent review",
+            "Revisión independiente",
+        ),
         Status::Skip,
-        "executado no hub (2 revisores de contexto virgem)",
+        tr(
+            lang,
+            "executado no hub (2 revisores de contexto virgem)",
+            "runs in the hub (2 fresh-context reviewers)",
+            "se ejecuta en el hub (2 revisores de contexto virgen)",
+        ),
     ));
     stages.push(Stage::new(
         "G6",
-        "Segurança e licença",
+        tr(
+            lang,
+            "Segurança e licença",
+            "Security and license",
+            "Seguridad y licencia",
+        ),
         Status::Skip,
-        "executado no hub (dependências, segredos, SBOM)",
+        tr(
+            lang,
+            "executado no hub (dependências, segredos, SBOM)",
+            "runs in the hub (dependencies, secrets, SBOM)",
+            "se ejecuta en el hub (dependencias, secretos, SBOM)",
+        ),
     ));
     stages.push(Stage::new(
         "G7",
-        "Aprovação humana",
-        if manifest.gate.manual.is_empty() {
-            Status::Skip
-        } else {
-            Status::Skip
-        },
-        "executado no hub (dono aprova spec e áreas sensíveis)",
+        tr(lang, "Aprovação humana", "Human approval", "Aprobación humana"),
+        Status::Skip,
+        tr(
+            lang,
+            "executado no hub (dono aprova spec e áreas sensíveis)",
+            "runs in the hub (owner approves spec and sensitive areas)",
+            "se ejecuta en el hub (el dueño aprueba spec y áreas sensibles)",
+        ),
     ));
 
     let passed = stages.iter().all(|s| s.status != Status::Fail);
@@ -211,6 +314,7 @@ pub fn run(root: &Path, options: &GateOptions) -> Result<GateReport> {
         stages,
         spec_ids,
         test_files,
+        lang,
     })
 }
 
@@ -230,14 +334,25 @@ fn run_tests(root: &Path, manifest: &Manifest) -> Result<CmdResult> {
     )
 }
 
-fn red_proof(root: &Path, manifest: &Manifest, ci: bool) -> Stage {
+fn red_proof(root: &Path, manifest: &Manifest, ci: bool, lang: Lang) -> Stage {
     let id = "G3";
-    let title = "Prova do vermelho";
+    let title = tr(lang, "Prova do vermelho", "Red-proof", "Prueba del rojo");
 
     let head = match run_command("git rev-parse --verify HEAD", root, Duration::from_secs(30)) {
         Ok(r) => r,
         Err(e) => {
-            return Stage::new(id, title, Status::Warn, format!("git indisponível: {}", e.message))
+            return Stage::new(
+                id,
+                title,
+                Status::Warn,
+                tfmt!(
+                    lang,
+                    "git indisponível: {}",
+                    "git unavailable: {}",
+                    "git no disponible: {}",
+                    e.message
+                ),
+            )
         }
     };
     if !head.success {
@@ -245,7 +360,12 @@ fn red_proof(root: &Path, manifest: &Manifest, ci: bool) -> Stage {
             id,
             title,
             Status::Warn,
-            "sem commit inicial no git; rode `git init` e um commit para usar a prova do vermelho",
+            tr(
+                lang,
+                "sem commit inicial no git; rode `git init` e um commit para usar a prova do vermelho",
+                "no initial git commit; run `git init` and commit to use red-proof",
+                "sin commit inicial en git; ejecuta `git init` y un commit para usar la prueba del rojo",
+            ),
         );
     }
 
@@ -308,9 +428,19 @@ fn red_proof(root: &Path, manifest: &Manifest, ci: bool) -> Stage {
             title,
             Status::Skip,
             if base_ref.is_some() {
-                "nenhum teste novo ou alterado em relação à base do PR; nada a provar"
+                tr(
+                    lang,
+                    "nenhum teste novo ou alterado em relação à base do PR; nada a provar",
+                    "no new or changed test relative to the PR base; nothing to prove",
+                    "ninguna prueba nueva o modificada respecto a la base del PR; nada que probar",
+                )
             } else {
-                "nenhum teste novo ou alterado na árvore de trabalho; nada a provar"
+                tr(
+                    lang,
+                    "nenhum teste novo ou alterado na árvore de trabalho; nada a provar",
+                    "no new or changed test in the working tree; nothing to prove",
+                    "ninguna prueba nueva o modificada en el árbol de trabajo; nada que probar",
+                )
             },
         );
     }
@@ -337,8 +467,11 @@ fn red_proof(root: &Path, manifest: &Manifest, ci: bool) -> Stage {
                 id,
                 title,
                 Status::Warn,
-                format!(
+                tfmt!(
+                    lang,
                     "não consegui criar worktree temporária: {}",
+                    "could not create a temporary worktree: {}",
+                    "no pude crear la worktree temporal: {}",
                     truncate(r.stderr.trim(), 500)
                 ),
             )
@@ -370,21 +503,40 @@ fn red_proof(root: &Path, manifest: &Manifest, ci: bool) -> Stage {
     cleanup_worktree(root, &worktree);
 
     match base_result {
-        Err(e) => Stage::new(id, title, Status::Warn, format!("erro ao rodar a base: {}", e.message)),
+        Err(e) => Stage::new(
+            id,
+            title,
+            Status::Warn,
+            tfmt!(
+                lang,
+                "erro ao rodar a base: {}",
+                "error running the base: {}",
+                "error al ejecutar la base: {}",
+                e.message
+            ),
+        ),
         Ok(result) if result.timed_out => Stage::new(
             id,
             title,
             Status::Fail,
-            format!("a base estourou o tempo limite ({} teste(s) copiado(s))", copied),
+            tfmt!(
+                lang,
+                "a base estourou o tempo limite ({} teste(s) copiado(s))",
+                "the base timed out ({} test(s) copied)",
+                "la base superó el tiempo límite ({} prueba(s) copiada(s))",
+                copied
+            ),
         ),
         Ok(result) if result.code == Some(0) => Stage::with_output(
             Stage::new(
                 id,
                 title,
                 Status::Fail,
-                format!(
-                    "os {} teste(s) novo(s) passam mesmo sem a implementação — eles não provam a mudança. \
-                     Escreva um teste que falhe sem o seu código.",
+                tfmt!(
+                    lang,
+                    "os {} teste(s) novo(s) passam mesmo sem a implementação — eles não provam a mudança. Escreva um teste que falhe sem o seu código.",
+                    "the {} new test(s) pass even without the implementation — they do not prove the change. Write a test that fails without your code.",
+                    "las {} prueba(s) nueva(s) pasan incluso sin la implementación — no prueban el cambio. Escribe una prueba que falle sin tu código.",
                     copied
                 ),
             ),
@@ -395,8 +547,11 @@ fn red_proof(root: &Path, manifest: &Manifest, ci: bool) -> Stage {
                 id,
                 title,
                 Status::Pass,
-                format!(
+                tfmt!(
+                    lang,
                     "os testes novos falham na versão anterior (prova do vermelho ok, {} arquivo(s) copiado(s))",
+                    "the new tests fail on the previous version (red-proof ok, {} file(s) copied)",
+                    "las pruebas nuevas fallan en la versión anterior (prueba del rojo ok, {} archivo(s) copiado(s))",
                     copied
                 ),
             ),

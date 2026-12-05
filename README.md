@@ -6,6 +6,8 @@
 
 <p align="center"><strong>Describe the app. Any AI builds it. Tests decide what ships.</strong></p>
 
+<p align="center"><a href="README.md">English</a> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
+
 <p align="center">
   <a href="https://github.com/aloproducao2/webuild/actions/workflows/ci.yml"><img src="https://github.com/aloproducao2/webuild/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/aloproducao2/webuild/releases"><img src="https://img.shields.io/github/v/release/aloproducao2/webuild?color=5eead4" alt="Release" /></a>
@@ -55,6 +57,7 @@ or coordinate with other people and other AIs safely.
 | **Live rooms** | Share a temporary public link (Cloudflare tunnel) for real-time co-building. |
 | **Skills for AIs** | Portable `SKILL.md` packs so any agent can learn the method. |
 | **Local-first** | Projects are plain git repos; everything works offline. |
+| **Multilingual** | English, Portuguese (pt-BR) and Spanish UI, auto-detected with a one-click switcher. |
 
 ## Screenshots
 
@@ -66,7 +69,18 @@ or coordinate with other people and other AIs safely.
 |---|---|
 | ![Team](docs/ui-team.png) | ![GitHub](docs/ui-github.png) |
 
-> The UI is currently in Brazilian Portuguese; English i18n is on the roadmap.
+> The UI ships in **English**, **Portuguese (pt-BR)** and **Spanish**, auto-detected from the browser
+> and switchable at any time (PT / EN / ES selector). The method and the gate are language-agnostic;
+> AI answers and gate reports follow the selected language.
+
+## Languages
+
+| English | Español |
+|---|---|
+| ![English UI](docs/ui-en.png) | ![Spanish UI](docs/ui-es.png) |
+
+Portuguese screenshot: [docs/ui-pt.png](docs/ui-pt.png). The selector sits in the top bar; the choice
+is remembered per browser and applies to the gate, the setup assistant and AI prompts.
 
 ## Quick start
 

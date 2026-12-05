@@ -104,6 +104,15 @@ if (shots.includes('team')) {
   await sleep(300);
 }
 
+// Gate localizado
+if (shots.includes('gate')) {
+  await evaluate("document.querySelectorAll('.modal:not(.hidden) [data-close]').forEach((button) => button.click());");
+  await sleep(300);
+  await evaluate("document.querySelector('#btnGate')?.click()");
+  await sleep(7000);
+  await shot('ui-gate.png');
+}
+
 // GitHub
 if (shots.includes('github')) {
   await evaluate("document.querySelectorAll('.modal:not(.hidden) [data-close]').forEach((button) => button.click());");

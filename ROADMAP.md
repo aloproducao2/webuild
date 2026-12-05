@@ -29,7 +29,9 @@ contribute, and tests decide what ships. This roadmap is ordered by impact, not 
 - [ ] **Self-hostable hub** for teams that cannot use GitHub (GitLab/Gitea adapters, federation).
 - [ ] **Mobile**: companion app for rooms and reviewing proposals.
 - [ ] **Marketplace** for verified skill packs and kits.
-- [ ] **English UI** and localization (pt-BR first today).
+- [x] Multilingual UI (English, Portuguese, Spanish) and localized gate/setup
+- [ ] **More languages** (French, German, Japanese) and localized project templates
+- [ ] **Marketplace** for verified skill packs and kits
 
 ## Guiding principles
 

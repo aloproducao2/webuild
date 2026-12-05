@@ -816,6 +816,8 @@ textarea.input { resize: vertical; }
 .field.inline { flex-direction: row; align-items: center; gap: 8px; margin-bottom: 0; }
 .field.inline .engine-select { max-width: 220px; }
 
+.lang-select { width: 64px; min-width: 64px; padding: 7px 8px; font-size: 12px; }
+
 /* ---------- GitHub ---------- */
 
 .github-status {

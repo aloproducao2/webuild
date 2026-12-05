@@ -22,6 +22,11 @@
       </select>
     </div>
     <div class="top-actions">
+      <select id="langSelect" class="engine-select lang-select" title="Idioma / Language">
+        <option value="pt-BR">PT</option>
+        <option value="en">EN</option>
+        <option value="es">ES</option>
+      </select>
       <button id="btnShare" class="btn ghost" title="Compartilhar sala colaborativa via túnel">Compartilhar</button>
       <button id="btnNew" class="btn ghost" title="Criar um app do zero">+ Novo app</button>
       <button id="btnGate" class="btn primary" disabled title="Rodar o gate TDD">Rodar gate</button>
@@ -296,6 +301,7 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
+<script src="/i18n.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

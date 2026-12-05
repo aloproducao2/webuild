@@ -22,6 +22,8 @@ pub struct RunOptions {
     pub specialist_id: String,
     pub fun: bool,
     pub user_name: Option<String>,
+    /// Idioma das respostas e do relatório (prompt do motor).
+    pub lang: webuild_core::lang::Lang,
 }
 
 impl Default for RunOptions {
@@ -30,6 +32,7 @@ impl Default for RunOptions {
             specialist_id: "maestro".to_string(),
             fun: true,
             user_name: None,
+            lang: webuild_core::lang::Lang::PtBr,
         }
     }
 }
@@ -108,6 +111,7 @@ struct RunState<'a> {
     specialist: &'a Specialist,
     fun: bool,
     user_name: Option<&'a str>,
+    lang: webuild_core::lang::Lang,
     depth: usize,
     allow_delegate: bool,
     max_steps: usize,
@@ -128,6 +132,7 @@ pub fn run(
         specialist,
         fun: options.fun,
         user_name: options.user_name.as_deref(),
+        lang: options.lang,
         depth: 0,
         allow_delegate: specialist.can_delegate,
         max_steps: MAX_STEPS,
@@ -380,6 +385,7 @@ fn execute_tool(
                 &webuild_gate::GateOptions {
                     fast,
                     ci: false,
+                    lang: state.lang,
                 },
             ) {
                 Ok(report) => {
@@ -472,6 +478,7 @@ fn delegate(
         specialist: target,
         fun: state.fun,
         user_name: state.user_name,
+        lang: state.lang,
         depth: state.depth + 1,
         allow_delegate: false,
         max_steps: NESTED_MAX_STEPS,
@@ -624,7 +631,8 @@ Método webuild (obrigatório):\n\
 3. Escreva o teste PRIMEIRO com `write_file`, citando `// @spec: FC-001`, e garanta que ele falha.\n\
 4. Implemente o mínimo para o teste passar.\n\
 5. Rode `run_gate` (gate TDD) e corrija até passar.\n\
-6. Termine com um resumo curto em português: o que mudou, IDs citados, resultado do gate.\n\n\
+6. Termine com um resumo curto no idioma pedido: o que mudou, IDs citados, resultado do gate.\n\n\
+Idioma: responda SEMPRE em {language}, inclusive explicações, resumos e mensagens de erro.\n\n\
 Regras:\n\
 - Nunca desabilite ou apague testes.\n\
 - Diff pequeno (até 400 linhas).\n\
@@ -637,6 +645,7 @@ Regras:\n\
         specs = if specs.is_empty() { "(nenhum ainda)".to_string() } else { specs },
         tests = if tests.is_empty() { "(nenhum ainda)".to_string() } else { tests },
         test_cmd = test_cmd,
+        language = state.lang.native_name(),
     );
 
     system.push_str(&team::persona_block(
@@ -758,6 +767,7 @@ mod tests {
                 specialist_id: "maestro".to_string(),
                 fun: true,
                 user_name: Some("Ana".to_string()),
+                lang: webuild_core::lang::Lang::PtBr,
             },
             &mut emit,
         )
@@ -805,6 +815,7 @@ mod tests {
                 specialist_id: "testador".to_string(),
                 fun: false,
                 user_name: None,
+                lang: webuild_core::lang::Lang::PtBr,
             },
             &mut emit,
         )

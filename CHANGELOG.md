@@ -4,6 +4,23 @@ All notable changes to webuild are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] — 2026-12-05
+
+### Added
+
+- **Multilingual app**: English, Portuguese (pt-BR) and Spanish UI, auto-detected from the browser with a
+  PT/EN/ES selector. The choice is stored locally and applied to the interface.
+- **Localized gate and setup assistant**: stage titles, statuses, details and diagnostics follow the
+  selected language (`webuild gate --lang en`, `?lang=` and request `lang` fields).
+- **AI follows the language**: prompts and engine instructions make the model answer in the selected
+  language, including explanations and summaries.
+- English/Spanish documentation screenshots.
+
+### Changed
+
+- Settings now persist the language preference alongside engines.
+- Team names, roles and taglines are localized in the interface.
+
 ## [0.5.1] — 2026-12-05
 
 ### Fixed

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use webuild_core::json::Json;
+use webuild_core::lang::Lang;
 use webuild_core::{Error, Result};
 
 pub const ENGINE_DEEPSEEK: &str = "deepseek";
@@ -78,6 +79,7 @@ impl Engine {
 pub struct Settings {
     pub engines: Vec<Engine>,
     pub active: String,
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -122,11 +124,16 @@ impl Default for Settings {
                 },
             ],
             active: ENGINE_CLI.to_string(),
+            language: "pt-BR".to_string(),
         }
     }
 }
 
 impl Settings {
+    pub fn lang(&self) -> Lang {
+        Lang::parse(&self.language)
+    }
+
     pub fn get(&self, id: &str) -> Option<&Engine> {
         self.engines.iter().find(|engine| engine.id == id)
     }
@@ -148,6 +155,7 @@ impl Settings {
                 ),
             ),
             ("active", Json::str(self.active.clone())),
+            ("language", Json::str(self.language.clone())),
         ])
     }
 
@@ -156,6 +164,9 @@ impl Settings {
             if self.get(active).is_some() {
                 self.active = active.to_string();
             }
+        }
+        if let Some(value) = body.get("language").and_then(|value| value.as_str()) {
+            self.language = Lang::parse(value).code().to_string();
         }
         if let Some(engines) = body.get("engines").and_then(|value| match value {
             Json::Arr(items) => Some(items),
@@ -220,6 +231,7 @@ impl Settings {
                 ),
             ),
             ("active", Json::str(self.active.clone())),
+            ("language", Json::str(self.language.clone())),
         ])
     }
 
@@ -229,6 +241,9 @@ impl Settings {
             if settings.get(active).is_some() {
                 settings.active = active.to_string();
             }
+        }
+        if let Some(language) = value.get("language").and_then(|v| v.as_str()) {
+            settings.language = Lang::parse(language).code().to_string();
         }
         if let Some(items) = value.get("engines").and_then(|v| match v {
             Json::Arr(items) => Some(items),

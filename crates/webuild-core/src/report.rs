@@ -1,6 +1,7 @@
-//! Relatório do gate: modelo de dados, JSON e saída humana em português.
+//! Relatório do gate: modelo de dados, JSON e saída humana localizada.
 
 use crate::json::Json;
+use crate::lang::{tr, Lang};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Status {
@@ -20,12 +21,12 @@ impl Status {
         }
     }
 
-    pub fn label_pt(self) -> &'static str {
+    pub fn label(self, lang: Lang) -> &'static str {
         match self {
-            Status::Pass => "OK",
-            Status::Fail => "FALHOU",
-            Status::Skip => "não executado",
-            Status::Warn => "atenção",
+            Status::Pass => tr(lang, "OK", "OK", "OK"),
+            Status::Fail => tr(lang, "FALHOU", "FAILED", "FALLÓ"),
+            Status::Skip => tr(lang, "não executado", "not run", "no ejecutado"),
+            Status::Warn => tr(lang, "atenção", "warning", "atención"),
         }
     }
 
@@ -79,6 +80,7 @@ pub struct GateReport {
     pub stages: Vec<Stage>,
     pub spec_ids: Vec<String>,
     pub test_files: Vec<String>,
+    pub lang: Lang,
 }
 
 impl GateReport {
@@ -86,14 +88,14 @@ impl GateReport {
         let stages: Vec<Json> = self
             .stages
             .iter()
-            .map(|s| {
+            .map(|stage| {
                 Json::obj(vec![
-                    ("id", Json::str(s.id.clone())),
-                    ("title", Json::str(s.title.clone())),
-                    ("status", Json::str(s.status.as_str())),
-                    ("label", Json::str(s.status.label_pt())),
-                    ("detail", Json::str(s.detail.clone())),
-                    ("output", Json::str(s.output.clone())),
+                    ("id", Json::str(stage.id.clone())),
+                    ("title", Json::str(stage.title.clone())),
+                    ("status", Json::str(stage.status.as_str())),
+                    ("label", Json::str(stage.status.label(self.lang))),
+                    ("detail", Json::str(stage.detail.clone())),
+                    ("output", Json::str(stage.output.clone())),
                 ])
             })
             .collect();
@@ -103,6 +105,7 @@ impl GateReport {
             ("root", Json::str(self.root.clone())),
             ("passed", Json::Bool(self.passed)),
             ("duration_ms", Json::Num(self.duration_ms as f64)),
+            ("lang", Json::str(self.lang.code())),
             ("stages", Json::Arr(stages)),
             (
                 "spec_ids",
@@ -116,10 +119,15 @@ impl GateReport {
     }
 
     pub fn to_human(&self) -> String {
+        let lang = self.lang;
         let mut out = String::new();
-        let result = if self.passed { "PRONTO" } else { "AINDA NÃO" };
+        let result = if self.passed {
+            tr(lang, "PRONTO", "READY", "LISTO")
+        } else {
+            tr(lang, "AINDA NÃO", "NOT YET", "AÚN NO")
+        };
         out.push_str(&format!(
-            "webuild gate — {}  [{} em {} ms]\n\n",
+            "webuild gate — {}  [{} · {} ms]\n\n",
             self.project_name, result, self.duration_ms
         ));
         for stage in &self.stages {
@@ -127,7 +135,7 @@ impl GateReport {
                 "{} {} — {}\n",
                 stage.status.symbol(),
                 stage.title,
-                stage.status.label_pt()
+                stage.status.label(lang)
             ));
             for line in stage.detail.lines() {
                 if !line.trim().is_empty() {
@@ -135,7 +143,12 @@ impl GateReport {
                 }
             }
             if stage.status == Status::Fail && !stage.output.trim().is_empty() {
-                out.push_str("\n   --- saída ---\n");
+                out.push_str(tr(
+                    lang,
+                    "\n   --- saída ---\n",
+                    "\n   --- output ---\n",
+                    "\n   --- salida ---\n",
+                ));
                 for line in stage.output.lines().take(80) {
                     out.push_str(&format!("   {}\n", line));
                 }
@@ -144,12 +157,25 @@ impl GateReport {
         }
         out.push('\n');
         if self.passed {
-            out.push_str("Resultado: passou no gate. Pode propor a mudança.\n");
+            out.push_str(tr(
+                lang,
+                "Resultado: passou no gate. Pode propor a mudança.\n",
+                "Result: gate passed. You can propose the change.\n",
+                "Resultado: aprobó el gate. Puedes proponer el cambio.\n",
+            ));
         } else {
-            out.push_str(
-                "Resultado: corrija os itens ✗ acima e rode o gate de novo.\n\
-                 Se estiver perdido, rode `webuild explain` para ver o mapa do projeto.\n",
-            );
+            out.push_str(tr(
+                lang,
+                "Resultado: corrija os itens ✗ acima e rode o gate de novo.\n",
+                "Result: fix the ✗ items above and run the gate again.\n",
+                "Resultado: corrige los ítems ✗ de arriba y ejecuta el gate de nuevo.\n",
+            ));
+            out.push_str(tr(
+                lang,
+                "Se estiver perdido, rode `webuild explain` para ver o mapa do projeto.\n",
+                "If lost, run `webuild explain` to see the project map.\n",
+                "Si te pierdes, ejecuta `webuild explain` para ver el mapa del proyecto.\n",
+            ));
         }
         out
     }

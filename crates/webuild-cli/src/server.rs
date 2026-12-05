@@ -14,6 +14,7 @@ use std::thread;
 use std::time::Duration;
 
 use webuild_core::json::{self, Json};
+use webuild_core::lang::{tr, Lang};
 use webuild_core::manifest::Manifest;
 use webuild_core::util::truncate;
 use webuild_core::{project, scan, template};
@@ -31,6 +32,7 @@ use crate::tunnel::{self, Tunnel};
 const INDEX_HTML: &str = include_str!("../ui/index.html");
 const STYLE_CSS: &str = include_str!("../ui/style.css");
 const APP_JS: &str = include_str!("../ui/app.js");
+const I18N_JS: &str = include_str!("../ui/i18n.js");
 const ROOM_HTML: &str = include_str!("../ui/room.html");
 const ROOM_JS: &str = include_str!("../ui/room.js");
 const HUB_HTML: &str = include_str!("../ui/hub.html");
@@ -159,7 +161,7 @@ fn is_external(peer: Option<SocketAddr>, request: &Request) -> bool {
 fn is_public_route(method: &str, path: &str) -> bool {
     match (method, path) {
         ("GET", "/") | ("GET", "/hub") | ("GET", "/style.css") | ("GET", "/room.js")
-        | ("GET", "/favicon.ico") | ("GET", "/api/hub") => true,
+        | ("GET", "/i18n.js") | ("GET", "/favicon.ico") | ("GET", "/api/hub") => true,
         ("GET", p) if p.starts_with("/room/") => true,
         ("GET", p) if p.starts_with("/api/room/") => true,
         ("POST", p) if p.starts_with("/api/room/") && p.ends_with("/messages") => true,
@@ -210,6 +212,10 @@ fn route(
             send_asset(stream, APP_JS, "application/javascript");
             Ok(())
         }
+        ("GET", "/i18n.js") => {
+            send_asset(stream, I18N_JS, "application/javascript");
+            Ok(())
+        }
         ("GET", "/favicon.ico") => {
             send(stream, 204, "No Content", "image/x-icon", b"");
             Ok(())
@@ -238,7 +244,7 @@ fn route(
         ("POST", "/api/agent") => api_agent(stream, req, state),
         ("GET", "/api/settings") => api_settings_get(stream, state),
         ("POST", "/api/settings") => api_settings_post(stream, req, state),
-        ("GET", "/api/setup") => api_setup(stream, state),
+        ("GET", "/api/setup") => api_setup(stream, req, state),
         ("POST", "/api/engines/test") => api_engine_test(stream, req, state),
         ("POST", "/api/chat") => api_chat(stream, req, state),
         ("GET", "/api/share") => api_share_status(stream, state),
@@ -456,11 +462,13 @@ fn api_gate(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Res
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
     let root = resolve_project(state, path)?;
+    let lang = request_lang(state, req, Some(&body));
     let report = webuild_gate::run(
         &root,
         &webuild_gate::GateOptions {
             fast,
             ci: false,
+            lang,
         },
     )
     .map_err(|e| e.message)?;
@@ -582,6 +590,7 @@ fn api_github_propose(
         &webuild_gate::GateOptions {
             fast: false,
             ci: false,
+            lang: request_lang(state, req, Some(&body)),
         },
     )
     .map_err(|e| e.message)?;
@@ -661,9 +670,10 @@ fn api_settings_get(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(),
     respond_json(stream, 200, &settings.to_public_json())
 }
 
-fn api_setup(stream: &mut TcpStream, state: &Arc<AppState>) -> Result<(), String> {
+fn api_setup(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
     let settings = state.settings.lock().map_err(|_| "estado travado")?;
-    respond_json(stream, 200, &setup::diagnostics(&settings))
+    let lang = request_lang(state, req, None);
+    respond_json(stream, 200, &setup::diagnostics(&settings, lang))
 }
 
 fn api_engine_test(
@@ -758,6 +768,23 @@ fn user_name(body: &Json) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
+/// Idioma pedido no corpo/query; cai para a preferência salva nas configurações.
+fn request_lang(state: &Arc<AppState>, req: &Request, body: Option<&Json>) -> Lang {
+    if let Some(body) = body {
+        if let Some(value) = body.get("lang").and_then(|value| value.as_str()) {
+            return Lang::parse(value);
+        }
+    }
+    if let Some(value) = req.query("lang") {
+        return Lang::parse(value);
+    }
+    state
+        .settings
+        .lock()
+        .map(|settings| settings.lang())
+        .unwrap_or(Lang::PtBr)
+}
+
 fn api_prompt(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Result<(), String> {
     let body = req.json().ok_or_else(|| "corpo JSON inválido".to_string())?;
     let path = body
@@ -773,6 +800,7 @@ fn api_prompt(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> R
     let specialist = specialist_id(&body);
     let fun = fun_flag(&body);
     let user_name = user_name(&body);
+    let lang = request_lang(state, req, Some(&body));
     let root = resolve_project(state, path)?;
     let prompt = build_prompt(
         &root,
@@ -781,6 +809,7 @@ fn api_prompt(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> R
         &specialist,
         fun,
         user_name.as_deref(),
+        lang,
     );
     let body = Json::obj(vec![
         ("prompt", Json::str(prompt)),
@@ -829,6 +858,7 @@ fn api_agent(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Re
     let specialist = specialist_id(&body);
     let fun = fun_flag(&body);
     let user_name = user_name(&body);
+    let lang = request_lang(state, req, Some(&body));
     let root = resolve_project(state, path)?;
     let room_context = room_id
         .as_ref()
@@ -841,6 +871,7 @@ fn api_agent(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Re
         &specialist,
         fun,
         user_name.as_deref(),
+        lang,
     );
 
     if let Some(id) = room_id.as_deref() {
@@ -888,6 +919,7 @@ fn api_chat(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Res
     let specialist = specialist_id(&body);
     let fun = fun_flag(&body);
     let user_name = user_name(&body);
+    let lang = request_lang(state, req, Some(&body));
     let specialist_name = team::get(&specialist)
         .map(|s| s.name.to_string())
         .unwrap_or_else(|| "Maestro".to_string());
@@ -940,6 +972,7 @@ fn api_chat(stream: &mut TcpStream, req: &Request, state: &Arc<AppState>) -> Res
         specialist_id: specialist.clone(),
         fun,
         user_name: user_name.clone(),
+        lang,
     };
     let room_author = format!("Agente · {}", specialist_name);
     thread::spawn(move || {
@@ -1269,11 +1302,17 @@ fn api_room_dynamic(
                 }
             };
             let project_path = PathBuf::from(&snapshot);
+            let lang = state
+                .settings
+                .lock()
+                .map(|settings| settings.lang())
+                .unwrap_or(Lang::PtBr);
             let report = webuild_gate::run(
                 &project_path,
                 &webuild_gate::GateOptions {
                     fast: false,
                     ci: false,
+                    lang,
                 },
             )
             .map_err(|e| e.message)?;
@@ -1281,11 +1320,21 @@ fn api_room_dynamic(
             if let Ok(mut rooms) = state.rooms.lock() {
                 rooms.set_gate(room_id, report.passed, summary.clone());
                 let text = if report.passed {
-                    "Gate passou: pronto para propor.".to_string()
+                    tr(
+                        lang,
+                        "Gate passou: pronto para propor.",
+                        "Gate passed: ready to propose.",
+                        "Gate aprobado: listo para proponer.",
+                    )
                 } else {
-                    "Gate NÃO passou ainda. Veja os detalhes no painel do anfitrião.".to_string()
+                    tr(
+                        lang,
+                        "Gate NÃO passou ainda. Veja os detalhes no painel do anfitrião.",
+                        "Gate did NOT pass yet. See details in the host panel.",
+                        "El gate AÚN no pasó. Mira los detalles en el panel del anfitrión.",
+                    )
                 };
-                rooms.add_message(room_id, "webuild", &text, "system");
+                rooms.add_message(room_id, "webuild", text, "system");
             }
             respond_json(stream, 200, &report.to_json())
         }
@@ -1367,6 +1416,7 @@ fn build_prompt(
     specialist_id: &str,
     fun: bool,
     user_name: Option<&str>,
+    lang: Lang,
 ) -> String {
     let manifest = Manifest::load(root).ok();
     let name = manifest
@@ -1427,7 +1477,7 @@ Como trabalhar (método webuild):\n\
 4. Rode os testes e confirme que o teste novo falha.\n\
 5. Implemente o mínimo para passar, sem quebrar os testes existentes.\n\
 6. Rode os testes de novo e depois `webuild gate`.\n\
-7. Responda em português: o que mudou, IDs citados e resultado do gate.\n\n\
+7. Responda SEMPRE em {language}: o que mudou, IDs citados e resultado do gate.\n\n\
 Regras:\n\
 - Diff pequeno (até 400 linhas).\n\
 - Não desabilite nem remova testes.\n\
@@ -1442,6 +1492,7 @@ Regras:\n\
         tests = if tests.is_empty() { "(nenhum ainda)".to_string() } else { tests },
         test_cmd = test_cmd,
         spec_dir = spec_dir,
+        language = lang.native_name(),
     );
 
     let specialist = team::get(specialist_id).unwrap_or_else(team::default_specialist);

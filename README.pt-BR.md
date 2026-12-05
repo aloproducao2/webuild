@@ -8,7 +8,7 @@ melhora o app — só sobe o que passa no gate.
 > hub de salas ao vivo e **GitHub**: publicar, PR = proposta, check `gate` obrigatório e auto-merge.
 > O próximo passo é revisão por IA no PR e o gate remoto G4–G7.
 
-![Interface do webuild](docs/ui.png)
+![Interface do webuild](docs/ui-pt.png)
 
 ## O que já funciona
 

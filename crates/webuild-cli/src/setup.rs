@@ -6,23 +6,39 @@
 use std::path::PathBuf;
 
 use webuild_core::json::Json;
+use webuild_core::lang::{tr, Lang};
 
 use crate::agent::KNOWN_AGENTS;
 use crate::settings::Settings;
 use crate::tunnel;
 
-pub fn diagnostics(settings: &Settings) -> Json {
+pub fn diagnostics(settings: &Settings, lang: Lang) -> Json {
     let mut checks: Vec<Json> = Vec::new();
 
     let webview2 = webview2_installed();
     checks.push(check(
         "webview2",
-        "App desktop (WebView2)",
+        tr(
+            lang,
+            "App desktop (WebView2)",
+            "Desktop app (WebView2)",
+            "App de escritorio (WebView2)",
+        ),
         webview2,
         if webview2 {
-            "Runtime encontrado — a janela do app funciona."
+            tr(
+                lang,
+                "Runtime encontrado — a janela do app funciona.",
+                "Runtime found — the app window works.",
+                "Runtime encontrado — la ventana de la app funciona.",
+            )
         } else {
-            "Runtime não encontrado. O app desktop precisa dele."
+            tr(
+                lang,
+                "Runtime não encontrado. O app desktop precisa dele.",
+                "Runtime not found. The desktop app needs it.",
+                "Runtime no encontrado. La app de escritorio lo necesita.",
+            )
         },
         "https://developer.microsoft.com/microsoft-edge/webview2/",
     ));
@@ -33,9 +49,19 @@ pub fn diagnostics(settings: &Settings) -> Json {
         "Git",
         git,
         if git {
-            "Git encontrado — a prova do vermelho funciona."
+            tr(
+                lang,
+                "Git encontrado — a prova do vermelho funciona.",
+                "Git found — red-proof works.",
+                "Git encontrado — la prueba del rojo funciona.",
+            )
         } else {
-            "Sem Git, o gate não consegue comparar com a versão anterior."
+            tr(
+                lang,
+                "Sem Git, o gate não consegue comparar com a versão anterior.",
+                "Without Git, the gate cannot compare with the previous version.",
+                "Sin Git, el gate no puede comparar con la versión anterior.",
+            )
         },
         "https://git-scm.com/downloads",
     ));
@@ -47,11 +73,26 @@ pub fn diagnostics(settings: &Settings) -> Json {
         "curl",
         curl,
         if curl {
-            "curl encontrado — os motores por API funcionam."
+            tr(
+                lang,
+                "curl encontrado — os motores por API funcionam.",
+                "curl found — API engines work.",
+                "curl encontrado — los motores por API funcionan.",
+            )
         } else {
-            "Sem curl não dá para chamar as APIs de IA."
+            tr(
+                lang,
+                "Sem curl não dá para chamar as APIs de IA.",
+                "Without curl, API engines cannot be called.",
+                "Sin curl no se pueden llamar las APIs de IA.",
+            )
         },
-        "Atualize o Windows 10/11 (o curl já vem no sistema).",
+        tr(
+            lang,
+            "Atualize o Windows 10/11 (o curl já vem no sistema).",
+            "Update Windows 10/11 (curl ships with the system).",
+            "Actualiza Windows 10/11 (curl ya viene con el sistema).",
+        ),
     );
 
     let node = find_in_path(if cfg!(windows) { "node.exe" } else { "node" }).is_some();
@@ -61,9 +102,19 @@ pub fn diagnostics(settings: &Settings) -> Json {
         "Node.js",
         node,
         if node {
-            "Node encontrado — útil para agentes CLI via npm."
+            tr(
+                lang,
+                "Node encontrado — útil para agentes CLI via npm.",
+                "Node found — useful for CLI agents via npm.",
+                "Node encontrado — útil para agentes CLI vía npm.",
+            )
         } else {
-            "Opcional: necessário para instalar Claude Code/Codex via npm."
+            tr(
+                lang,
+                "Opcional: necessário para instalar Claude Code/Codex via npm.",
+                "Optional: needed to install Claude Code/Codex via npm.",
+                "Opcional: necesario para instalar Claude Code/Codex vía npm.",
+            )
         },
         "https://nodejs.org/",
     );
@@ -72,14 +123,34 @@ pub fn diagnostics(settings: &Settings) -> Json {
     check_push(
         &mut checks,
         "cloudflared",
-        "Link público (cloudflared)",
+        tr(
+            lang,
+            "Link público (cloudflared)",
+            "Public link (cloudflared)",
+            "Enlace público (cloudflared)",
+        ),
         cloudflared,
         if cloudflared {
-            "cloudflared encontrado — compartilhar com link público funciona."
+            tr(
+                lang,
+                "cloudflared encontrado — compartilhar com link público funciona.",
+                "cloudflared found — public link sharing works.",
+                "cloudflared encontrado — compartir con enlace público funciona.",
+            )
         } else {
-            "Opcional: só é preciso para gerar link público temporário."
+            tr(
+                lang,
+                "Opcional: só é preciso para gerar link público temporário.",
+                "Optional: only needed for a temporary public link.",
+                "Opcional: solo se necesita para un enlace público temporal.",
+            )
         },
-        "winget install Cloudflare.cloudflared (ou baixe no site da Cloudflare).",
+        tr(
+            lang,
+            "winget install Cloudflare.cloudflared (ou baixe no site da Cloudflare).",
+            "winget install Cloudflare.cloudflared (or download from Cloudflare).",
+            "winget install Cloudflare.cloudflared (o descarga en el sitio de Cloudflare).",
+        ),
     );
 
     let agents: Vec<String> = KNOWN_AGENTS
@@ -90,20 +161,38 @@ pub fn diagnostics(settings: &Settings) -> Json {
     check_push(
         &mut checks,
         "agents",
-        "Agentes CLI",
+        tr(lang, "Agentes CLI", "CLI agents", "Agentes CLI"),
         !agents.is_empty(),
         if agents.is_empty() {
-            "Nenhum agente CLI detectado. Você pode usar motores por API (DeepSeek, OpenRouter, Claude)."
+            tr(
+                lang,
+                "Nenhum agente CLI detectado. Você pode usar motores por API (DeepSeek, OpenRouter, Claude).",
+                "No CLI agent detected. You can use API engines (DeepSeek, OpenRouter, Claude).",
+                "Ningún agente CLI detectado. Puedes usar motores por API (DeepSeek, OpenRouter, Claude).",
+            )
         } else {
-            "Detectado(s): %LIST%."
+            "%LIST%"
         },
-        "Claude Code: npm install -g @anthropic-ai/claude-code · Codex: npm install -g @openai/codex",
+        tr(
+            lang,
+            "Claude Code: npm install -g @anthropic-ai/claude-code · Codex: npm install -g @openai/codex",
+            "Claude Code: npm install -g @anthropic-ai/claude-code · Codex: npm install -g @openai/codex",
+            "Claude Code: npm install -g @anthropic-ai/claude-code · Codex: npm install -g @openai/codex",
+        ),
     );
     if !agents.is_empty() {
         // Substitui o placeholder na última checagem.
         if let Some(Json::Obj(pairs)) = checks.last_mut() {
             if let Some((_, Json::Str(detail))) = pairs.iter_mut().find(|(k, _)| k == "detail") {
-                *detail = detail.replace("%LIST%", &agents.join(", "));
+                *detail = truncate_detail(
+                    tr(
+                        lang,
+                        "Detectado(s): %LIST%.",
+                        "Detected: %LIST%.",
+                        "Detectado(s): %LIST%.",
+                    ),
+                    &agents.join(", "),
+                );
             }
         }
     }
@@ -124,15 +213,26 @@ pub fn diagnostics(settings: &Settings) -> Json {
         .collect();
 
     let next = if ready.is_empty() {
-        "Configure um motor de IA para começar: use uma chave de API ou escolha um agente CLI."
+        tr(
+            lang,
+            "Configure um motor de IA para começar: use uma chave de API ou escolha um agente CLI.",
+            "Configure an AI engine to start: use an API key or pick a CLI agent.",
+            "Configura un motor de IA para empezar: usa una clave de API o elige un agente CLI.",
+        )
     } else {
-        "Tudo pronto. Escolha um motor e comece a construir."
+        tr(
+            lang,
+            "Tudo pronto. Escolha um motor e comece a construir.",
+            "Everything ready. Pick an engine and start building.",
+            "Todo listo. Elige un motor y empieza a construir.",
+        )
     };
 
     Json::obj(vec![
         ("name", Json::str("webuild")),
         ("version", Json::str(webuild_core::VERSION)),
         ("os", Json::str(std::env::consts::OS)),
+        ("lang", Json::str(lang.code())),
         ("webview2", Json::Bool(webview2)),
         ("checks", Json::Arr(checks)),
         ("agents", Json::Arr(agents.into_iter().map(Json::Str).collect())),
@@ -141,6 +241,10 @@ pub fn diagnostics(settings: &Settings) -> Json {
         ("next", Json::str(next)),
         ("settings", settings.to_public_json()),
     ])
+}
+
+fn truncate_detail(template: &str, list: &str) -> String {
+    template.replace("%LIST%", list)
 }
 
 fn check(id: &str, label: &str, ok: bool, detail: &str, hint: &str) -> Json {
